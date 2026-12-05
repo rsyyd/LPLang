@@ -48,5 +48,5 @@ requires gcc or clang. Anything outside that subset is reported as a
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.16`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.17`. The
 version is pre-release and changes without notice.

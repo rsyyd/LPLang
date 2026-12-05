@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.17 (2026-12-05)
 
 - Rust parser enabled; `lp check` parses items and reports syntax errors.
 - Parser covers struct literals, enums, `match`, lists, tuples, ranges,
@@ -9,6 +9,8 @@
 - Top-level scripts wrapped into a synthetic `__top_level` function.
 - Parser tests for hello world, top-level scripts, and malformed input.
 - Lexer tokens for `var`, `extern`, `static`, `&`, and `@`.
+- Version aligned at `0.1.0-alpha.17`; release workflow attaches `lp` binaries
+  for Linux, macOS, and Windows.
 
 ## 0.1.0-alpha.16 (2026-12-05)
 

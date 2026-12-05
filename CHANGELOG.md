@@ -2,7 +2,7 @@
 
 All notable changes to LPLang will be documented in this file.
 
-## [Unreleased]
+## [0.1.0-alpha.17] - 2026-12-05
 
 ### Added
 - Rust parser enabled; `lp check` now parses items and reports syntax errors
@@ -17,6 +17,10 @@ All notable changes to LPLang will be documented in this file.
 ### Changed
 - Parser diagnostics use AST spans; assignment has an explicit `Expr::Assign`
   node instead of an expression span hack
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.17`
+- Release workflow builds `lp` binaries for Linux, macOS, and Windows and
+  attaches them to the GitHub Release; crate publishing is removed until the
+  crates are real
 
 ## [0.1.0-alpha.16] - 2026-12-05
 
