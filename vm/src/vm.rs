@@ -1,0 +1,436 @@
+//! Stack-machine VM executing the bytecode from `compile.rs`.
+//!
+//! Reuses the tree-walk runtime's values, environments, pattern matcher, and
+//! builtin dispatch, so behavior is identical; only evaluation and frames are
+//! bytecode-driven.
+
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+
+use crate::compile::{Compiled, Const, Op};
+use crate::eval::{
+    self, Env, EnvInner, EvalResult, Value, VmError, apply_binary, dispatch_builtin, env_assign,
+    env_define, env_lookup, field_get, index_get, index_set, make_iter, match_pattern,
+};
+
+const MAX_FRAMES: usize = 1000;
+
+pub struct Vm {
+    code: Arc<Compiled>,
+    globals: Env,
+}
+
+impl Vm {
+    pub fn new(compiled: Compiled) -> Self {
+        let globals: Env = Arc::new(Mutex::new(EnvInner::default()));
+        for name in crate::compile::BUILTIN_NAMES {
+            env_define(&globals, name, Value::Builtin(name));
+        }
+        Self {
+            code: Arc::new(compiled),
+            globals,
+        }
+    }
+
+    /// Runs every top-level script function in declaration order.
+    pub fn run(&mut self) -> Result<(), VmError> {
+        let entries: Vec<usize> = self
+            .code
+            .functions
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.name.starts_with("__top_level"))
+            .map(|(idx, _)| idx)
+            .collect();
+        for idx in entries {
+            self.run_fn(idx, Vec::new(), 0)?;
+        }
+        Ok(())
+    }
+
+    fn const_value(&self, index: u32) -> Value {
+        match &self.code.constants[index as usize] {
+            Const::Int(n) => Value::Int(*n),
+            Const::Float(f) => Value::Float(*f),
+            Const::Str(text) => Value::Str(text.clone()),
+            Const::Bool(b) => Value::Bool(*b),
+            Const::Unit | Const::Pattern(_) => Value::Unit,
+        }
+    }
+
+    fn name_of(&self, index: u32) -> &str {
+        match &self.code.constants[index as usize] {
+            Const::Str(text) => text,
+            _ => panic!("constant {} is not a name", index),
+        }
+    }
+
+    fn run_fn(&self, fn_index: usize, args: Vec<Value>, depth: usize) -> EvalResult {
+        let function = &self.code.functions[fn_index];
+        if args.len() != function.params.len() {
+            return Err(VmError::Runtime(format!(
+                "{}() expects {} argument(s), got {}",
+                function.name,
+                function.params.len(),
+                args.len()
+            )));
+        }
+        // Top-level script functions run directly in the global environment
+        // (like the Python runtime) so spawned functions can read script
+        // variables.
+        let env = if function.name.starts_with("__top_level") {
+            self.globals.clone()
+        } else {
+            EnvInner::new_child(self.globals.clone())
+        };
+        for (param, value) in function.params.iter().zip(args) {
+            env_define(&env, param, value);
+        }
+
+        let mut stack: Vec<Value> = Vec::new();
+        let mut ip = function.start as usize;
+        let mut env = env;
+
+        if depth > MAX_FRAMES {
+            return Err(VmError::Runtime("maximum recursion depth exceeded".into()));
+        }
+        loop {
+            let op = &self.code.code[ip];
+            if std::env::var_os("LPLANG_TRACE").is_some() {
+                eprintln!("ip={} op={:?} stack={}", ip, op, stack.len());
+            }
+            ip += 1;
+            match op {
+                Op::Const(index) => stack.push(self.const_value(*index)),
+                Op::Load(name) => {
+                    let name = self.name_of(*name);
+                    match env_lookup(&env, name) {
+                        Some(value) => stack.push(value),
+                        None => {
+                            return Err(VmError::Runtime(format!("undefined variable '{name}'")));
+                        }
+                    }
+                }
+                Op::Store(name) => {
+                    let value = stack.pop().expect("stack underflow");
+                    let name = self.name_of(*name);
+                    env_define(&env, name, value);
+                }
+                Op::StoreAssign(name) => {
+                    let value = stack.pop().expect("stack underflow");
+                    let name = self.name_of(*name);
+                    env_assign(&env, name, value)?;
+                }
+                Op::Pop => {
+                    stack.pop().expect("stack underflow");
+                }
+                Op::Dup => {
+                    let top = stack.last().expect("stack underflow").clone();
+                    stack.push(top);
+                }
+                Op::PopUnder => {
+                    let top = stack.pop().expect("stack underflow");
+                    stack.pop().expect("stack underflow");
+                    stack.push(top);
+                }
+                Op::Bin(op) => {
+                    let right = stack.pop().expect("stack underflow");
+                    let left = stack.pop().expect("stack underflow");
+                    stack.push(apply_binary(*op, left, right)?);
+                }
+                Op::Unary(op) => {
+                    let operand = stack.pop().expect("stack underflow");
+                    stack.push(match op {
+                        lplang_compiler::ast::UnOp::Neg => match operand {
+                            Value::Int(n) => Value::Int(-n),
+                            Value::Float(f) => Value::Float(-f),
+                            other => {
+                                return Err(VmError::Runtime(format!(
+                                    "unary '-' requires a number, got {}",
+                                    eval::display(&other)
+                                )));
+                            }
+                        },
+                        lplang_compiler::ast::UnOp::Not => match operand {
+                            Value::Bool(b) => Value::Bool(!b),
+                            other => {
+                                return Err(VmError::Runtime(format!(
+                                    "operator '!' requires a bool operand, got {}",
+                                    eval::display(&other)
+                                )));
+                            }
+                        },
+                        other => {
+                            return Err(VmError::Runtime(format!(
+                                "operator {other:?} is not supported by the bytecode VM"
+                            )));
+                        }
+                    });
+                }
+                Op::Jump(target) => ip = *target as usize,
+                Op::JumpIfFalse(target) => match stack.pop().expect("stack underflow") {
+                    Value::Bool(false) => ip = *target as usize,
+                    Value::Bool(true) => {}
+                    other => {
+                        return Err(VmError::Runtime(format!(
+                            "condition must be a bool, got {}",
+                            eval::display(&other)
+                        )));
+                    }
+                },
+                Op::JumpIfTrue(target) => match stack.pop().expect("stack underflow") {
+                    Value::Bool(true) => ip = *target as usize,
+                    Value::Bool(false) => {}
+                    other => {
+                        return Err(VmError::Runtime(format!(
+                            "condition must be a bool, got {}",
+                            eval::display(&other)
+                        )));
+                    }
+                },
+                Op::CallUser(fn_index, argc) => {
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    let result = self.run_fn(*fn_index as usize, args, depth + 1)?;
+                    stack.push(result);
+                }
+                Op::CallBuiltin(name, argc) => {
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    stack.push(dispatch_builtin(self.name_of(*name), args)?);
+                }
+                Op::MakeEnum(type_name, variant, argc) => {
+                    let mut values = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        values.push(stack.pop().expect("stack underflow"));
+                    }
+                    values.reverse();
+                    stack.push(Value::Enum(Arc::new(eval::EnumInst {
+                        type_name: self.name_of(*type_name).to_string(),
+                        variant: self.name_of(*variant).to_string(),
+                        args: values,
+                    })));
+                }
+                Op::LoadEnum(type_name, variant) => {
+                    stack.push(Value::Enum(Arc::new(eval::EnumInst {
+                        type_name: self.name_of(*type_name).to_string(),
+                        variant: self.name_of(*variant).to_string(),
+                        args: Vec::new(),
+                    })));
+                }
+                Op::MakeStruct(type_name, field_names, argc) => {
+                    let mut values = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        values.push(stack.pop().expect("stack underflow"));
+                    }
+                    values.reverse();
+                    let fields = field_names
+                        .iter()
+                        .zip(values)
+                        .map(|(name, value)| (self.name_of(*name).to_string(), value))
+                        .collect();
+                    stack.push(Value::Struct(Arc::new(Mutex::new(eval::StructInst {
+                        type_name: self.name_of(*type_name).to_string(),
+                        fields,
+                    }))));
+                }
+                Op::GetField(name) => {
+                    let object = stack.pop().expect("stack underflow");
+                    stack.push(field_get(&object, self.name_of(*name))?);
+                }
+                Op::GetIndex => {
+                    let index = stack.pop().expect("stack underflow");
+                    let base = stack.pop().expect("stack underflow");
+                    stack.push(index_get(&base, &index)?);
+                }
+                Op::SetIndex => {
+                    let value = stack.pop().expect("stack underflow");
+                    let index = stack.pop().expect("stack underflow");
+                    let base = stack.pop().expect("stack underflow");
+                    index_set(&base, &index, value)?;
+                    stack.push(Value::Unit);
+                }
+                Op::MakeList(count) => {
+                    let mut items = Vec::with_capacity(*count as usize);
+                    for _ in 0..*count {
+                        items.push(stack.pop().expect("stack underflow"));
+                    }
+                    items.reverse();
+                    stack.push(Value::List(Arc::new(Mutex::new(items))));
+                }
+                Op::MakeTuple(count) => {
+                    let mut items = Vec::with_capacity(*count as usize);
+                    for _ in 0..*count {
+                        items.push(stack.pop().expect("stack underflow"));
+                    }
+                    items.reverse();
+                    stack.push(Value::Tuple(items));
+                }
+                Op::Try(fail_ip) => {
+                    let operand = stack.pop().expect("stack underflow");
+                    match &operand {
+                        Value::Enum(instance)
+                            if instance.variant == "Ok" || instance.variant == "Some" =>
+                        {
+                            if instance.args.len() != 1 {
+                                return Err(VmError::Runtime(format!(
+                                    "{}::{} must carry exactly one value",
+                                    instance.type_name, instance.variant
+                                )));
+                            }
+                            stack.push(instance.args[0].clone());
+                        }
+                        Value::Enum(instance)
+                            if instance.variant == "Err" || instance.variant == "None" =>
+                        {
+                            // Propagate the whole value, like the tree-walk runtime.
+                            stack.push(operand);
+                            ip = *fail_ip as usize;
+                        }
+                        _ => {
+                            return Err(VmError::Runtime(
+                                "operator '?' can only be used on Result or Option".into(),
+                            ));
+                        }
+                    }
+                }
+                Op::Match(pattern_index) => {
+                    let scrutinee = stack.pop().expect("stack underflow");
+                    let pattern = match &self.code.constants[*pattern_index as usize] {
+                        Const::Pattern(pattern) => pattern.clone(),
+                        _ => panic!("Match operand must be a pattern constant"),
+                    };
+                    let mut bindings = Vec::new();
+                    let matched = match_pattern(&pattern, &scrutinee, &mut bindings);
+                    if std::env::var_os("LPLANG_TRACE").is_some() {
+                        eprintln!(
+                            "match pattern={:?} scrut={} -> {matched}",
+                            pattern,
+                            eval::display(&scrutinee)
+                        );
+                    }
+                    if matched {
+                        for (name, value) in bindings {
+                            env_define(&env, &name, value);
+                        }
+                        stack.push(Value::Bool(true));
+                    } else {
+                        stack.push(Value::Bool(false));
+                    }
+                }
+                Op::MakeRange => {
+                    let end = stack.pop().expect("stack underflow");
+                    let start = stack.pop().expect("stack underflow");
+                    match (start, end) {
+                        (Value::Int(a), Value::Int(b)) => stack.push(Value::Range(a, b)),
+                        _ => return Err(VmError::Runtime("range bounds must be ints".into())),
+                    }
+                }
+                Op::IterNew => {
+                    let iterable = stack.pop().expect("stack underflow");
+                    stack.push(make_iter(&iterable)?);
+                }
+                Op::IterNext(done_ip) => {
+                    let iterator = stack.pop().expect("stack underflow");
+                    let next = match &iterator {
+                        Value::Iter(state) => state.lock().expect("value lock").next(),
+                        _ => {
+                            return Err(VmError::Runtime(
+                                "for-in requires a range, list, tuple, or string".into(),
+                            ));
+                        }
+                    };
+                    match next {
+                        Some(value) => {
+                            stack.push(iterator);
+                            stack.push(value);
+                        }
+                        None => ip = *done_ip as usize,
+                    }
+                }
+                Op::SpawnUser(fn_index, argc) => {
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    stack.push(self.spawn_user(*fn_index as usize, args)?);
+                }
+                Op::SpawnBuiltin(name, argc) => {
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    let name = self.name_of(*name).to_string();
+                    let handle = eval::TaskHandle::new();
+                    let thread_handle = handle.clone();
+                    std::thread::spawn(move || {
+                        let outcome = dispatch_builtin(&name, args);
+                        thread_handle.finish(outcome);
+                    });
+                    stack.push(Value::Handle(handle));
+                }
+                Op::Await => {
+                    let value = stack.pop().expect("stack underflow");
+                    match value {
+                        Value::Handle(handle) => stack.push(handle.wait()?),
+                        other => stack.push(other),
+                    }
+                }
+                Op::Ret => {
+                    let value = stack.pop().expect("stack underflow");
+                    return Ok(value);
+                }
+            }
+        }
+    }
+
+    fn spawn_user(&self, fn_index: usize, args: Vec<Value>) -> EvalResult {
+        let expected = &self.code.functions[fn_index].params;
+        if args.len() != expected.len() {
+            return Err(VmError::Runtime(format!(
+                "{}() expects {} argument(s), got {}",
+                self.code.functions[fn_index].name,
+                expected.len(),
+                args.len()
+            )));
+        }
+        let handle = eval::TaskHandle::new();
+        let thread_handle = handle.clone();
+        let code = self.code.clone();
+        let globals = self.globals.clone();
+        std::thread::spawn(move || {
+            let task = Vm { code, globals };
+            let outcome = task.run_fn(fn_index, args, 0);
+            thread_handle.finish(outcome);
+        });
+        Ok(Value::Handle(handle))
+    }
+}
+
+impl Vm {
+    /// Loads a `.lp` file, compiles it, and executes it on the bytecode VM.
+    pub fn run_path(path: &std::path::Path) -> Result<()> {
+        let modules = crate::loader::load_programs(path)?;
+        let programs: Vec<Vec<lplang_compiler::ast::AstNode<lplang_compiler::ast::Item>>> =
+            modules.into_iter().map(|module| module.items).collect();
+        let compiled = crate::compile::compile_programs(&programs)
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        Vm::new(compiled)
+            .run()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))
+    }
+}
+
+/// Loads a `.lp` file (with imports), compiles it, and runs it.
+pub fn run_path(path: &std::path::Path) -> Result<()> {
+    Vm::run_path(path)
+}

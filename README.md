@@ -86,8 +86,8 @@ tests/             Python unittest suite
 ## Rust compiler
 
 The Rust workspace builds a binary named `lp`. It lexes and parses every
-example, and `lp run` executes them with a tree-walk interpreter that mirrors
-the Python Stage 0 runtime.
+example, and `lp run` executes them on a bytecode VM whose semantics mirror
+the Python Stage 0 runtime (`--tree` selects the tree-walk interpreter).
 
 ```bash
 cargo build --release
@@ -96,18 +96,17 @@ cargo build --release
 ```
 
 Limits of the Rust toolchain: `lp check` type-checks with the same rules as
-the Python checker, but the resolver and bytecode VM are still stubs.
-`spawn` runs each task on its own thread. Method calls and closures are not
-supported yet.
+the Python checker, but the resolver is still a stub. `spawn` runs each task
+on its own thread. Method calls and closures are not supported yet.
 
 | Part | State |
 |------|-------|
 | Python Stage 0 interpreter | Works for the examples |
-| Rust Stage 0 interpreter | Runs the examples |
+| Rust Stage 0 runtime | Bytecode VM + tree-walk (`--tree`) |
 | Rust type checker | Minimal, mirrors the Python checker |
 | Native backend (`lp build`) | Rust, small subset |
-| Rust lexer, parser, AST, HIR | Present |
-| Rust resolver, bytecode VM | Stubs |
+| Rust lexer, parser, bytecode compiler, AST, HIR | Present |
+| Rust resolver | Stub |
 | Formatter (`lp fmt`) | Works, line-based |
 | LSP, package manager | Stubs |
 

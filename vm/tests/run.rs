@@ -8,6 +8,11 @@ fn runs_hello_world() -> Result<()> {
 }
 
 #[test]
+fn runs_hello_world_on_the_tree_walk_interpreter() -> Result<()> {
+    lplang_vm::run_tree_path(repo_file("examples/hello.lp"))
+}
+
+#[test]
 fn runs_basic_example() -> Result<()> {
     lplang_vm::run_path(repo_file("examples/01_basics.lp"))
 }

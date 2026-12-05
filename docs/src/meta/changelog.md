@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-alpha.24 (2026-12-05)
+
+- Bytecode compiler and stack-machine VM are the default `lp run` path;
+  `lp run --tree` keeps the tree-walk interpreter.
+- All 17 examples produce identical output on both runtimes and the Python
+  reference.
+- Concurrency regression tests now run through the bytecode VM.
+
 ## 0.1.0-alpha.23 (2026-12-05)
 
 - Docs sweep: design-target notices, real primitives in the type reference,

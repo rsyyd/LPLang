@@ -22,6 +22,9 @@ enum Commands {
     Run {
         #[arg(value_name = "FILE")]
         file: PathBuf,
+        /// Use the tree-walk interpreter instead of the bytecode VM
+        #[arg(long)]
+        tree: bool,
         #[arg(last = true)]
         args: Vec<String>,
     },
@@ -92,8 +95,16 @@ fn main() -> anyhow::Result<()> {
             });
             driver.compile_file(&file)?;
         }
-        Commands::Run { file, args: _ } => {
-            lplang_vm::run_path(&file)?;
+        Commands::Run {
+            file,
+            tree,
+            args: _,
+        } => {
+            if tree {
+                lplang_vm::run_tree_path(&file)?;
+            } else {
+                lplang_vm::run_path(&file)?;
+            }
         }
         Commands::Build {
             file,

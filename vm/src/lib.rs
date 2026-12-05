@@ -1,11 +1,12 @@
 //! LPLang Bytecode VM
 
 pub mod bytecode;
+pub mod compile;
 pub mod eval;
 pub mod gc;
-pub mod interpreter;
 pub mod loader;
 pub mod runtime;
+pub mod vm;
 
 use anyhow::Result;
 use lplang_compiler::ast::{AstNode, Item};
@@ -29,9 +30,14 @@ impl Default for VmConfig {
     }
 }
 
-/// Loads a `.lp` file (with imports) and executes it with the Stage 0
-/// tree-walk interpreter.
+/// Loads a `.lp` file (with imports), compiles it to bytecode, and executes
+/// it on the stack-machine VM.
 pub fn run_path(path: &Path) -> Result<()> {
+    vm::run_path(path)
+}
+
+/// Executes a file with the tree-walk interpreter instead of the bytecode VM.
+pub fn run_tree_path(path: &Path) -> Result<()> {
     let modules = loader::load_programs(path)?;
     let programs: Vec<Vec<AstNode<Item>>> =
         modules.into_iter().map(|module| module.items).collect();
