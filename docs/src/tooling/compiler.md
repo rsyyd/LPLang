@@ -14,8 +14,10 @@ lp build file.lp      # Compile the native subset to a binary
 directory) before checking, and prints type errors with the same messages as
 the Python checker.
 
-`lp run` executes the Stage 0 subset with a tree-walk interpreter. `spawn`
-runs tasks on real threads and `await` blocks until they finish.
+`lp run` compiles the Stage 0 subset to bytecode and executes it on a
+stack-machine VM. `spawn` runs tasks on real threads and `await` blocks until
+they finish. `lp run --tree file.lp` selects the older tree-walk interpreter
+instead.
 
 `lp build` emits C for the native subset (integers, floats, bools, strings,
 arithmetic, `if`/`else`, `while`, functions, `println`) and compiles it with

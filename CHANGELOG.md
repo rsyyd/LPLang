@@ -2,6 +2,20 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.24] - 2026-12-05
+
+### Added
+- Bytecode compiler and stack-machine VM: `lp run` compiles the Stage 0
+  subset to a flat instruction stream (constants, jumps, frames, pattern
+  match, iterators, native spawn/await) and executes it; all 17 examples
+  produce output identical to the Python runtime and the tree-walk
+  interpreter
+- `lp run --tree` selects the tree-walk interpreter
+- Concurrency regression coverage now runs through the bytecode VM
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.24`
+
 ## [0.1.0-alpha.23] - 2026-12-05
 
 ### Changed

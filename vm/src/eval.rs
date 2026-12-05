@@ -53,6 +53,79 @@ pub enum Value {
     Builtin(&'static str),
     /// Handle to a spawned task running on its own thread.
     Handle(TaskHandle),
+    /// Internal iterator for `for ... in` loops; never user-visible.
+    Iter(Arc<Mutex<IterState>>),
+}
+
+pub(crate) enum IterState {
+    Range { next: i64, end: i64 },
+    List { items: Vec<Value>, index: usize },
+    Chars { chars: Vec<Value>, index: usize },
+    Tuple { items: Vec<Value>, index: usize },
+}
+
+impl IterState {
+    /// Returns the next element, or `None` when exhausted.
+    pub(crate) fn next(&mut self) -> Option<Value> {
+        match self {
+            IterState::Range { next, end } => {
+                if next > end {
+                    None
+                } else {
+                    let value = Value::Int(*next);
+                    *next += 1;
+                    Some(value)
+                }
+            }
+            IterState::List { items, index } | IterState::Tuple { items, index } => {
+                if *index >= items.len() {
+                    None
+                } else {
+                    let value = items[*index].clone();
+                    *index += 1;
+                    Some(value)
+                }
+            }
+            IterState::Chars { chars, index } => {
+                if *index >= chars.len() {
+                    None
+                } else {
+                    let value = chars[*index].clone();
+                    *index += 1;
+                    Some(value)
+                }
+            }
+        }
+    }
+}
+
+/// Builds an iterator over the iterable Stage 0 values.
+pub(crate) fn make_iter(value: &Value) -> Result<Value, VmError> {
+    let state = match value {
+        Value::Range(start, end) => IterState::Range {
+            next: *start,
+            end: *end,
+        },
+        Value::List(list) => IterState::List {
+            items: list.lock().expect("value lock").clone(),
+            index: 0,
+        },
+        Value::Tuple(items) => IterState::Tuple {
+            items: items.clone(),
+            index: 0,
+        },
+        Value::Str(text) => IterState::Chars {
+            chars: text.chars().map(|c| Value::Str(c.to_string())).collect(),
+            index: 0,
+        },
+        other => {
+            return Err(VmError::Runtime(format!(
+                "for-in requires a range, list, tuple, or string, got {}",
+                display(other)
+            )));
+        }
+    };
+    Ok(Value::Iter(Arc::new(Mutex::new(state))))
 }
 
 /// Shared state for one spawned task: the result slot plus a signal so
@@ -80,14 +153,14 @@ impl TaskState {
 }
 
 impl TaskHandle {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             slot: Arc::new(Mutex::new(TaskState::Running)),
             signal: Arc::new((Mutex::new(false), Condvar::new())),
         }
     }
 
-    fn finish(self, outcome: Result<Value, VmError>) {
+    pub(crate) fn finish(self, outcome: Result<Value, VmError>) {
         let value = match outcome {
             Ok(value) => TaskState::Done(value),
             Err(VmError::Runtime(message)) => TaskState::Failed(message),
@@ -101,7 +174,7 @@ impl TaskHandle {
         signal.notify_all();
     }
 
-    fn wait(self) -> EvalResult {
+    pub(crate) fn wait(self) -> EvalResult {
         let (flag, signal) = &*self.signal;
         let mut done = flag.lock().expect("task flag");
         while !*done {
@@ -168,7 +241,7 @@ pub struct EnvInner {
 }
 
 impl EnvInner {
-    fn new_child(parent: Env) -> Env {
+    pub(crate) fn new_child(parent: Env) -> Env {
         Arc::new(Mutex::new(EnvInner {
             vars: HashMap::new(),
             parent: Some(parent),
@@ -176,7 +249,7 @@ impl EnvInner {
     }
 }
 
-fn lookup(env: &Env, name: &str) -> Option<Value> {
+pub(crate) fn env_lookup(env: &Env, name: &str) -> Option<Value> {
     let mut current = Some(env.clone());
     while let Some(cell) = current {
         if let Some(value) = cell.lock().expect("value lock").vars.get(name) {
@@ -187,7 +260,7 @@ fn lookup(env: &Env, name: &str) -> Option<Value> {
     None
 }
 
-fn define(env: &Env, name: &str, value: Value) {
+pub(crate) fn env_define(env: &Env, name: &str, value: Value) {
     env.lock()
         .expect("value lock")
         .vars
@@ -195,7 +268,7 @@ fn define(env: &Env, name: &str, value: Value) {
 }
 
 /// Assigns to an existing binding, searching enclosing scopes like Python.
-fn assign(env: &Env, name: &str, value: Value) -> Result<(), VmError> {
+pub(crate) fn env_assign(env: &Env, name: &str, value: Value) -> Result<(), VmError> {
     let mut current = Some(env.clone());
     while let Some(cell) = current {
         if cell.lock().expect("value lock").vars.contains_key(name) {
@@ -228,7 +301,7 @@ impl Interpreter {
         // The parser groups top-level statements into a synthetic function;
         // its body runs directly in the global environment (like the Python
         // runtime) so spawned functions can see script-level variables.
-        if let Some(Value::Fn(lp_fn)) = lookup(&globals, "__top_level") {
+        if let Some(Value::Fn(lp_fn)) = env_lookup(&globals, "__top_level") {
             let outcome = self.exec_block(&lp_fn.body, &globals);
             match outcome {
                 Ok(()) => {}
@@ -256,7 +329,7 @@ impl Interpreter {
             "unwrap_result_or",
         ];
         for name in BUILTINS {
-            define(env, name, Value::Builtin(name));
+            env_define(env, name, Value::Builtin(name));
         }
     }
 
@@ -277,7 +350,7 @@ impl Interpreter {
                     body: function.body.stmts.clone(),
                     env: env.clone(),
                 };
-                define(env, &function.name, Value::Fn(Arc::new(lp_fn)));
+                env_define(env, &function.name, Value::Fn(Arc::new(lp_fn)));
                 Ok(())
             }
             Item::Use(_) | Item::Mod(_) | Item::Struct(_) | Item::Enum(_) => Ok(()),
@@ -410,14 +483,18 @@ impl Interpreter {
             ));
         }
         for (name, bound) in bindings {
-            define(env, &name, bound);
+            env_define(env, &name, bound);
         }
         Ok(())
     }
 }
 
 /// Matches a pattern against a value, collecting `name -> value` bindings.
-fn match_pattern(pattern: &Pattern, value: &Value, out: &mut Vec<(String, Value)>) -> bool {
+pub(crate) fn match_pattern(
+    pattern: &Pattern,
+    value: &Value,
+    out: &mut Vec<(String, Value)>,
+) -> bool {
     match (pattern, value) {
         (Pattern::Wildcard, _) => true,
         (Pattern::Var(name), _) => {
@@ -480,45 +557,50 @@ impl Interpreter {
 
         let lhs = self.eval(left, env)?;
         let rhs = self.eval(right, env)?;
-        match op {
-            BinOp::Add => add_values(&lhs, &rhs),
-            BinOp::Sub => arith(&lhs, &rhs, |a, b| a - b, |a, b| a - b),
-            BinOp::Mul => arith(&lhs, &rhs, |a, b| a * b, |a, b| a * b),
-            BinOp::Div => match (&lhs, &rhs) {
-                (Value::Int(a), Value::Int(b)) => {
-                    if *b == 0 {
-                        Err(VmError::Runtime("division by zero".into()))
-                    } else {
-                        // Python-style floor division for int operands.
-                        Ok(Value::Int(a.div_euclid(*b)))
-                    }
+        apply_binary(op, lhs, rhs)
+    }
+}
+
+/// Applies a non-short-circuit binary operator to two values.
+pub(crate) fn apply_binary(op: BinOp, lhs: Value, rhs: Value) -> EvalResult {
+    match op {
+        BinOp::Add => add_values(&lhs, &rhs),
+        BinOp::Sub => arith(&lhs, &rhs, |a, b| a - b, |a, b| a - b),
+        BinOp::Mul => arith(&lhs, &rhs, |a, b| a * b, |a, b| a * b),
+        BinOp::Div => match (&lhs, &rhs) {
+            (Value::Int(a), Value::Int(b)) => {
+                if *b == 0 {
+                    Err(VmError::Runtime("division by zero".into()))
+                } else {
+                    // Python-style floor division for int operands.
+                    Ok(Value::Int(a.div_euclid(*b)))
                 }
-                (Value::Float(a), Value::Float(b)) => float_div(*a, *b),
-                (Value::Int(a), Value::Float(b)) => float_div(*a as f64, *b),
-                (Value::Float(a), Value::Int(b)) => float_div(*a, *b as f64),
-                _ => Err(VmError::Runtime(format!(
-                    "cannot divide {} by {}",
-                    display(&lhs),
-                    display(&rhs)
-                ))),
-            },
-            BinOp::Rem => match (&lhs, &rhs) {
-                (Value::Int(a), Value::Int(b)) => {
-                    if *b == 0 {
-                        Err(VmError::Runtime("division by zero".into()))
-                    } else {
-                        Ok(Value::Int(a.rem_euclid(*b)))
-                    }
-                }
-                _ => arith(&lhs, &rhs, |a, b| a % b, |a, b| a % b),
-            },
-            BinOp::Eq => Ok(Value::Bool(values_equal(&lhs, &rhs))),
-            BinOp::Ne => Ok(Value::Bool(!values_equal(&lhs, &rhs))),
-            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => compare(&lhs, &rhs, op),
-            other => Err(VmError::Runtime(format!(
-                "operator {other:?} is not supported by the Rust runtime yet"
+            }
+            (Value::Float(a), Value::Float(b)) => float_div(*a, *b),
+            (Value::Int(a), Value::Float(b)) => float_div(*a as f64, *b),
+            (Value::Float(a), Value::Int(b)) => float_div(*a, *b as f64),
+            _ => Err(VmError::Runtime(format!(
+                "cannot divide {} by {}",
+                display(&lhs),
+                display(&rhs)
             ))),
-        }
+        },
+        BinOp::Rem => match (&lhs, &rhs) {
+            (Value::Int(a), Value::Int(b)) => {
+                if *b == 0 {
+                    Err(VmError::Runtime("division by zero".into()))
+                } else {
+                    Ok(Value::Int(a.rem_euclid(*b)))
+                }
+            }
+            _ => arith(&lhs, &rhs, |a, b| a % b, |a, b| a % b),
+        },
+        BinOp::Eq => Ok(Value::Bool(values_equal(&lhs, &rhs))),
+        BinOp::Ne => Ok(Value::Bool(!values_equal(&lhs, &rhs))),
+        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => compare(&lhs, &rhs, op),
+        other => Err(VmError::Runtime(format!(
+            "operator {other:?} is not supported by the Rust runtime yet"
+        ))),
     }
 }
 
@@ -534,7 +616,7 @@ fn add_values(lhs: &Value, rhs: &Value) -> EvalResult {
     }
 }
 
-fn float_div(a: f64, b: f64) -> EvalResult {
+pub(crate) fn float_div(a: f64, b: f64) -> EvalResult {
     if b == 0.0 {
         Err(VmError::Runtime("division by zero".into()))
     } else {
@@ -650,7 +732,7 @@ impl Interpreter {
         match expr {
             Expr::Literal(literal) => Ok(literal_value(literal)),
             Expr::Var(name) => {
-                if let Some(value) = lookup(env, name) {
+                if let Some(value) = env_lookup(env, name) {
                     return Ok(value);
                 }
                 // `Type::Variant` reads as an enum value before it is called.
@@ -802,7 +884,7 @@ impl Interpreter {
                 continue;
             }
             for (name, bound) in bindings {
-                define(&arm_env, &name, bound);
+                env_define(&arm_env, &name, bound);
             }
             if let Some(guard) = &arm.guard {
                 match self.eval(guard, &arm_env)? {
@@ -845,7 +927,7 @@ impl Interpreter {
 
     fn assign_to(&mut self, target: &Expr, value: Value, env: &Env) -> Result<(), VmError> {
         match target {
-            Expr::Var(name) => assign(env, name, value),
+            Expr::Var(name) => env_assign(env, name, value),
             Expr::Index(base, index) => {
                 let container = self.eval(base, env)?;
                 let idx = self.eval(index, env)?;
@@ -915,7 +997,7 @@ impl Interpreter {
         }
         let call_env = EnvInner::new_child(lp_fn.env.clone());
         for (param, value) in lp_fn.params.iter().zip(args) {
-            define(&call_env, param, value);
+            env_define(&call_env, param, value);
         }
         self.depth += 1;
         let outcome = self.exec_block(&lp_fn.body, &call_env);
@@ -930,6 +1012,12 @@ impl Interpreter {
 
 impl Interpreter {
     fn call_builtin(&mut self, name: &str, args: Vec<Value>) -> EvalResult {
+        dispatch_builtin(name, args)
+    }
+}
+
+pub(crate) fn dispatch_builtin(name: &str, args: Vec<Value>) -> EvalResult {
+    {
         match name {
             "println" => {
                 let line = args.iter().map(display).collect::<Vec<_>>().join(" ");
@@ -1046,7 +1134,7 @@ fn unwrap_variant(args: Vec<Value>, type_name: &str, variant: &str) -> EvalResul
     }
 }
 
-fn field_get(value: &Value, name: &str) -> EvalResult {
+pub(crate) fn field_get(value: &Value, name: &str) -> EvalResult {
     match value {
         Value::Struct(instance) => instance
             .lock()
@@ -1068,7 +1156,7 @@ fn field_get(value: &Value, name: &str) -> EvalResult {
     }
 }
 
-fn field_set(value: &Value, name: &str, new_value: Value) -> Result<(), VmError> {
+pub(crate) fn field_set(value: &Value, name: &str, new_value: Value) -> Result<(), VmError> {
     match value {
         Value::Struct(instance) => {
             let mut borrowed = instance.lock().expect("value lock");
@@ -1090,7 +1178,7 @@ fn field_set(value: &Value, name: &str, new_value: Value) -> Result<(), VmError>
     }
 }
 
-fn index_get(value: &Value, index: &Value) -> EvalResult {
+pub(crate) fn index_get(value: &Value, index: &Value) -> EvalResult {
     let i = match index {
         Value::Int(i) => *i,
         _ => return Err(VmError::Runtime("index must be an int".into())),
@@ -1124,7 +1212,7 @@ fn index_get(value: &Value, index: &Value) -> EvalResult {
     }
 }
 
-fn index_set(value: &Value, index: &Value, new_value: Value) -> Result<(), VmError> {
+pub(crate) fn index_set(value: &Value, index: &Value, new_value: Value) -> Result<(), VmError> {
     let Value::Int(i) = index else {
         return Err(VmError::Runtime("index must be an int".into()));
     };
@@ -1198,6 +1286,7 @@ pub fn display(value: &Value) -> String {
         Value::Fn(lp_fn) => format!("<fn {}>", lp_fn.name),
         Value::Builtin(name) => format!("<builtin {name}>"),
         Value::Handle(_) => "<task handle>".into(),
+        Value::Iter(_) => "<iterator>".into(),
     }
 }
 
