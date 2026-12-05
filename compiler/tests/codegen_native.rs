@@ -53,6 +53,67 @@ fn rejects_string_concatenation() {
 }
 
 #[test]
+fn emitted_functions_have_a_recursion_guard() {
+    let source = "fn r(n: int) -> int {\n    return r(n + 1)\n}\nlet x = r(0)\n";
+    let c_code = lplang_compiler::codegen::native::generate(&parse(source))
+        .expect("recursive subset program should compile");
+    assert!(c_code.contains("static long lp_depth = 0;"));
+    assert!(c_code.contains("LP_ENTER();"));
+    assert!(c_code.contains("lp_depth--;"));
+    assert!(c_code.contains("int lp_ret = r((n + 1));"));
+}
+
+#[test]
+fn deep_recursion_fails_instead_of_blowing_the_stack() {
+    let has_cc = ["cc", "gcc", "clang"].iter().any(|cc| {
+        std::env::var_os("PATH")
+            .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(cc).is_file()))
+            .unwrap_or(false)
+    });
+    if !has_cc {
+        eprintln!("skipping: no C compiler on PATH");
+        return;
+    }
+
+    let source = "fn r(n: int) -> int {\n    return r(n + 1)\n}\nlet x = r(0)\n";
+    let c_code = lplang_compiler::codegen::native::generate(&parse(source)).unwrap();
+    let dir = std::env::temp_dir().join("lplang-recursion-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let c_path = dir.join("r.c");
+    let bin_path = dir.join("r");
+    std::fs::write(&c_path, c_code).unwrap();
+
+    let cc = ["cc", "gcc", "clang"]
+        .iter()
+        .find(|cc| {
+            std::env::var_os("PATH")
+                .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(cc).is_file()))
+                .unwrap_or(false)
+        })
+        .unwrap();
+    let status = std::process::Command::new(cc)
+        .args([
+            "-O2",
+            "-o",
+            bin_path.to_str().unwrap(),
+            c_path.to_str().unwrap(),
+        ])
+        .status()
+        .expect("C compiler should run");
+    assert!(status.success());
+
+    let output = std::process::Command::new(&bin_path)
+        .output()
+        .expect("binary should run");
+    assert!(!output.status.success(), "deep recursion must fail");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("maximum recursion depth exceeded"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
 fn builds_and_runs_the_native_example() {
     // Skip when no C compiler is available (e.g. Windows runners).
     let has_cc = ["cc", "gcc", "clang"].iter().any(|cc| {

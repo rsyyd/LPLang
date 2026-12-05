@@ -25,10 +25,14 @@ does not claim to be.
   `unsafe` outside the GC scaffold, which is the only place raw pointers are
   allowed and is not part of the runtime path.
 
+- **Native binaries enforce the same recursion limit as the interpreters.**
+  `lp build` emits a depth guard, so deep recursion fails with `maximum
+  recursion depth exceeded` instead of overflowing the stack.
+- **Out-of-range integer literals are rejected at parse time.** Values larger
+  than a 64-bit signed int produce a diagnostic instead of wrapping.
+
 ## What is not guaranteed
 
-- **C backend resource limits.** The generated C functions have no recursion
-  depth guard, so deep recursion in `lp build` output can exhaust the stack.
 - **Sandboxing.** LPLang programs can read files and call the host C compiler
   during `lp build`. There is no sandbox or permission model.
 - **Proof of correctness.** The runtime is validated by tests, not by formal
