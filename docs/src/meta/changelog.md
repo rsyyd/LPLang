@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-alpha.19 (2026-12-05)
+
+- Rust type checker: `lp check` reports undefined variables and functions,
+  arity/argument mismatches, let/assignment and return type mismatches,
+  non-bool conditions, unknown type names, and enum constructor errors.
+- Module loading moved into the compiler crate; `lp check` resolves imports
+  before checking.
+
 ## 0.1.0-alpha.18 (2026-12-05)
 
 - Rust runtime: `lp run` executes all 17 examples and matches the Python
