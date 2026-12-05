@@ -2,11 +2,14 @@
 
 ```lp
 fn main() {
-    print("Hello, LPLang!")
+    println("Hello, LPLang!")
 }
+
+main()
 ```
 
 Run with:
+
 ```bash
-lp run hello.lp
+python3 tools/lp run hello.lp
 ```

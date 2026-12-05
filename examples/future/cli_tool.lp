@@ -1,4 +1,4 @@
-# LPLang — CLI Tool
+// LPLang — CLI Tool
 
 use std::io::{stdin, stdout, BufRead, Write}
 use std::env::args

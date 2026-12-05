@@ -1,5 +1,7 @@
-# LPLang — Hello World
+// LPLang: Hello World
 
 fn main() {
-    print("Hello, LPLang!")
+    println("Hello, LPLang!")
 }
+
+main()
