@@ -35,7 +35,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
       - name: Build release binary
-        run: cargo build --release -p lplang-compiler --bin lp --target ${{ matrix.target }}
+        run: cargo build --release -p lplang-cli --bin lp --target ${{ matrix.target }}
       - name: Package binary
         shell: bash
         run: |
