@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # actions:write lets the deploy job delete stale artifacts from reruns.
+  actions: write
   pages: write
   id-token: write
 
