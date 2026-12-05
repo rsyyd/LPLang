@@ -1,8 +1,25 @@
 # Compiler
 
+The `lp` binary drives the Rust compiler.
+
 ```bash
-lp check file.lp      # Typecheck only
-lp run file.lp        # Run (dev)
-lp build              # Build (release)
-lp build --target wasm # Cross-compile
+lp check file.lp      # Parse and type-check
+lp run file.lp        # Execute with the Stage 0 interpreter
+lp fmt file.lp        # Format in place (or a directory)
+lp fmt --check dir/   # Exit nonzero when files need formatting
+lp build file.lp      # Compile the native subset to a binary
 ```
+
+`lp check` resolves imports (same directory, then the repository's `std/`
+directory) before checking, and prints type errors with the same messages as
+the Python checker.
+
+`lp run` executes the Stage 0 subset with a tree-walk interpreter. `spawn`
+runs tasks on real threads and `await` blocks until they finish.
+
+`lp build` emits C for the native subset (integers, floats, bools, strings,
+arithmetic, `if`/`else`, `while`, functions, `println`) and compiles it with
+`cc`, `gcc`, or `clang`. Imports and unsupported constructs fail with a
+clear error.
+
+Backends other than `native` (bytecode, WASM, JS) are not implemented yet.

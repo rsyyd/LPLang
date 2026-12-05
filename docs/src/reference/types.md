@@ -1,15 +1,20 @@
 # Types
 
 ## Primitives
+
+- `int` — 64-bit signed integer
+- `float` — 64-bit float
 - `bool`
-- Signed: `i8`, `i16`, `i32`, `i64`, `i128`, `isize`
-- Unsigned: `u8`, `u16`, `u32`, `u64`, `u128`, `usize`
-- Floats: `f32`, `f64`
-- Text: `char`, `String`
-- Never: `!`
+- `string`
+- `list`
+- `tuple`
+
+There are no sized integer variants (`u8`, `i32`, …) in the working subset.
 
 ## Compound
-- Tuples: `(i32, String)`
-- Arrays: `[i32; 10]`
-- References: `&T`, `&mut T`
+
+- Tuples: `(int, string)`
+- Structs and enums, including generic ones (`struct Point<T>`)
+- Ranges: `0..5` (inclusive), used by `for ... in`
+
 - Functions: `fn(i32) -> String`

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.23 (2026-12-05)
+
+- Docs sweep: design-target notices, real primitives in the type reference,
+  `//` comments documented, tutorial examples updated to the working subset.
+- Docs tests: SUMMARY links, page coverage, no `#` comments in code fences.
+
 ## 0.1.0-alpha.22 (2026-12-05)
 
 - Native C backend in Rust: `lp build <file>` compiles the Stage 0 subset
