@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.21 (2026-12-05)
+
+- Real `lp fmt`: brace-depth indentation, trailing whitespace trim, `#` →
+  `//` conversion, blank-line collapse, comment preservation; `--check` mode.
+- Formatter tests; examples end with a newline now.
+
 ## 0.1.0-alpha.20 (2026-12-05)
 
 - Real concurrency: `spawn` runs tasks on threads, `await` blocks on a
