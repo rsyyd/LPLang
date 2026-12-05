@@ -9,6 +9,10 @@ All notable changes to LPLang will be documented in this file.
 - Top-level scripts are wrapped into a synthetic `__top_level` function
 - Parser tests for hello world, top-level scripts, and malformed input
 - Lexer tokens for `var`, `extern`, `static`, `&`, and `@`
+- Parser support for struct literals, enum paths and constructors, `match`
+  scrutinees, list and tuple literals, ranges, indexing, method calls, the
+  `?` operator, `import`, `async fn`, and generic functions
+- Every example in `examples/` now parses with the Rust frontend
 
 ### Changed
 - Parser diagnostics use AST spans; assignment has an explicit `Expr::Assign`

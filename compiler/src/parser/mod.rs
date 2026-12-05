@@ -56,6 +56,7 @@ impl Parser {
             items.push(AstNode::new(
                 Item::Fn(ast::FnItem {
                     name: "__top_level".to_string(),
+                    generics: Vec::new(),
                     sig: ast::FnSig {
                         params: Vec::new(),
                         ret_ty: None,
@@ -83,6 +84,7 @@ impl Parser {
                 | Token::Const
                 | Token::Type
                 | Token::Use
+                | Token::Import
                 | Token::Mod
                 | Token::Extern
                 | Token::Comptime
@@ -106,6 +108,11 @@ impl Parser {
     fn current_span(&self) -> ast::Span {
         let range = self.tokens[self.pos].span.clone();
         ast::Span::new(range.start, range.end)
+    }
+
+    fn peek_at(&self, offset: usize) -> &Token {
+        let index = (self.pos + offset).min(self.tokens.len() - 1);
+        &self.tokens[index].token
     }
 
     fn diag_span(span: ast::Span) -> DiagSpan {
@@ -162,7 +169,7 @@ impl Parser {
         let start = self.current_span();
 
         let item = if self.match_token(&Token::Fn) {
-            self.parse_fn_item(visibility, start)
+            self.parse_fn_item(visibility, start, false)
         } else if self.match_token(&Token::Struct) {
             self.parse_struct_item(visibility, start)
         } else if self.match_token(&Token::Enum) {
@@ -175,8 +182,11 @@ impl Parser {
             self.parse_const_item(visibility, start)
         } else if self.match_token(&Token::Type) {
             self.parse_type_alias_item(visibility, start)
-        } else if self.match_token(&Token::Use) {
+        } else if self.match_token(&Token::Use) || self.match_token(&Token::Import) {
             self.parse_use_item(visibility, start)
+        } else if self.match_token(&Token::Async) {
+            self.expect(&Token::Fn, "'fn' after 'async'")?;
+            self.parse_fn_item(visibility, start, true)
         } else if self.match_token(&Token::Mod) {
             self.parse_mod_item(visibility, start)
         } else if self.match_token(&Token::Extern) {
@@ -200,15 +210,22 @@ impl Parser {
         }
     }
 
-    fn parse_fn_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
+    fn parse_fn_item(
+        &mut self,
+        visibility: Visibility,
+        _start: ast::Span,
+        is_async: bool,
+    ) -> Option<Item> {
         let name = self.parse_ident()?;
+        let generics = self.parse_generic_params().unwrap_or_default();
         let sig = self.parse_fn_sig()?;
         let body = self.parse_block_expr()?;
         Some(Item::Fn(ast::FnItem {
             name,
+            generics,
             sig,
             body,
-            is_async: false,
+            is_async,
             is_comptime: false,
             visibility,
         }))
@@ -293,14 +310,22 @@ impl Parser {
 
     fn parse_enum_variant(&mut self) -> Option<ast::EnumVariant> {
         let name = self.parse_ident()?;
-        let ty = if self.match_token(&Token::LParen) {
-            let t = self.parse_type()?;
+        let args = if self.match_token(&Token::LParen) {
+            let mut args = Vec::new();
+            if !self.check(&Token::RParen) {
+                loop {
+                    args.push(self.parse_type()?);
+                    if !self.match_token(&Token::Comma) {
+                        break;
+                    }
+                }
+            }
             self.expect(&Token::RParen, ")")?;
-            Some(t)
+            args
         } else {
-            None
+            Vec::new()
         };
-        Some(ast::EnumVariant { name, ty })
+        Some(ast::EnumVariant { name, args })
     }
 
     fn parse_trait_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
@@ -383,6 +408,7 @@ impl Parser {
             let body = self.parse_block_expr()?;
             Some(ast::ImplItemKind::Fn(ast::FnItem {
                 name,
+                generics: Vec::new(),
                 sig,
                 body,
                 is_async: false,
@@ -437,7 +463,7 @@ impl Parser {
 
     fn parse_use_item(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let tree = self.parse_use_tree()?;
-        self.expect(&Token::Semi, ";")?;
+        self.match_token(&Token::Semi);
         Some(Item::Use(ast::UseItem::Simple {
             name: tree.to_string(),
             alias: None,
@@ -624,8 +650,47 @@ impl Parser {
         Some(Type::Path(ast::TypePath { segments, args }))
     }
 
+    fn parse_path_or_struct_literal(&mut self) -> Option<Expr> {
+        let mut segments = vec![self.previous_ident()?];
+        while self.match_token(&Token::ColonColon) {
+            segments.push(self.parse_ident()?);
+        }
+        // `{` after a name starts a struct literal only when a `field:` pair
+        // follows; otherwise it is a block or the braces of `match scrutinee`.
+        let looks_like_struct = matches!(self.peek_at(1), Token::RBrace)
+            || (matches!(self.peek_at(1), Token::Ident(_))
+                && matches!(self.peek_at(2), Token::Colon));
+        if self.check(&Token::LBrace) && looks_like_struct {
+            self.advance();
+            let mut fields = Vec::new();
+            while !self.check(&Token::RBrace) && !self.is_at_end() {
+                let name = self.parse_ident()?;
+                self.expect(&Token::Colon, ":")?;
+                let value = self.parse_expr()?;
+                fields.push(ast::StructFieldExpr { name, value });
+                if !self.match_token(&Token::Comma) {
+                    break;
+                }
+            }
+            self.expect(&Token::RBrace, "}")?;
+            return Some(Expr::StructLit {
+                path: ast::TypePath {
+                    segments,
+                    args: Vec::new(),
+                },
+                fields,
+            });
+        }
+        Some(Expr::Var(segments.join("::")))
+    }
+
     fn parse_expr(&mut self) -> Option<Expr> {
-        self.parse_assignment()
+        let left = self.parse_assignment()?;
+        if self.match_token(&Token::DotDot) {
+            let right = self.parse_assignment()?;
+            return Some(Expr::Range(Box::new(left), Box::new(right)));
+        }
+        Some(left)
     }
 
     fn parse_assignment(&mut self) -> Option<Expr> {
@@ -743,20 +808,32 @@ impl Parser {
         }
     }
 
+    // `await` is a prefix operator in LPLang; parse_primary handles it.
     fn parse_await(&mut self) -> Option<Expr> {
-        let mut expr = self.parse_postfix()?;
-        while self.match_token(&Token::Await) {
-            expr = Expr::Await(Box::new(expr));
-        }
-        Some(expr)
+        self.parse_postfix()
     }
 
     fn parse_postfix(&mut self) -> Option<Expr> {
         let mut expr = self.parse_primary()?;
         loop {
             if self.match_token(&Token::Dot) {
-                let field = self.parse_ident()?;
-                expr = Expr::Field(Box::new(expr), field);
+                let name = self.parse_ident()?;
+                if self.check(&Token::LParen) {
+                    self.advance();
+                    let mut args = Vec::new();
+                    if !self.check(&Token::RParen) {
+                        loop {
+                            args.push(self.parse_expr()?);
+                            if !self.match_token(&Token::Comma) {
+                                break;
+                            }
+                        }
+                    }
+                    self.expect(&Token::RParen, ")")?;
+                    expr = Expr::MethodCall(Box::new(expr), name, args);
+                } else {
+                    expr = Expr::Field(Box::new(expr), name);
+                }
             } else if self.match_token(&Token::LParen) {
                 let mut args = Vec::new();
                 if !self.check(&Token::RParen) {
@@ -773,6 +850,8 @@ impl Parser {
                 let index = self.parse_expr()?;
                 self.expect(&Token::RBracket, "]")?;
                 expr = Expr::Index(Box::new(expr), Box::new(index));
+            } else if self.match_token(&Token::Question) {
+                expr = Expr::Try(Box::new(expr));
             } else {
                 break;
             }
@@ -809,15 +888,41 @@ impl Parser {
             return Some(Expr::Literal(ast::Literal::Underscore));
         }
         if self.match_token(&Token::Ident("".into())) {
-            let name = self.previous_ident()?;
-            return Some(Expr::Var(name));
+            return self.parse_path_or_struct_literal();
         }
         if self.match_token(&Token::LParen) {
-            let expr = self.parse_expr()?;
+            if self.match_token(&Token::RParen) {
+                return Some(Expr::TupleLit(Vec::new()));
+            }
+            let first = self.parse_expr()?;
+            if self.match_token(&Token::Comma) {
+                let mut elements = vec![first];
+                while !self.check(&Token::RParen) {
+                    elements.push(self.parse_expr()?);
+                    if !self.match_token(&Token::Comma) {
+                        break;
+                    }
+                }
+                self.expect(&Token::RParen, ")")?;
+                return Some(Expr::TupleLit(elements));
+            }
             self.expect(&Token::RParen, ")")?;
-            return Some(expr);
+            return Some(first);
         }
-        if self.match_token(&Token::LBrace) {
+        if self.match_token(&Token::LBracket) {
+            let mut elements = Vec::new();
+            if !self.check(&Token::RBracket) {
+                loop {
+                    elements.push(self.parse_expr()?);
+                    if !self.match_token(&Token::Comma) {
+                        break;
+                    }
+                }
+            }
+            self.expect(&Token::RBracket, "]")?;
+            return Some(Expr::ArrayLit(elements));
+        }
+        if self.check(&Token::LBrace) {
             let block = self.parse_block_expr()?;
             return Some(Expr::Block(block));
         }
@@ -924,13 +1029,14 @@ impl Parser {
     }
 
     fn parse_match_expr(&mut self) -> Option<Expr> {
+        let scrutinee = self.parse_expr()?;
         self.expect(&Token::LBrace, "{")?;
         let mut arms = Vec::new();
         while !self.check(&Token::RBrace) && !self.is_at_end() {
             arms.push(self.parse_match_arm()?);
         }
         self.expect(&Token::RBrace, "}")?;
-        Some(Expr::Match(Box::new(Expr::Var("todo".into())), arms))
+        Some(Expr::Match(Box::new(scrutinee), arms))
     }
 
     fn parse_match_arm(&mut self) -> Option<ast::MatchArm> {
@@ -942,7 +1048,7 @@ impl Parser {
         };
         self.expect(&Token::FatArrow, "=>")?;
         let body = self.parse_expr()?;
-        self.expect(&Token::Comma, ",")?;
+        self.match_token(&Token::Comma);
         Some(ast::MatchArm {
             pattern,
             guard,
@@ -975,12 +1081,19 @@ impl Parser {
             return Some(Pattern::Wildcard);
         }
         if self.check(&Token::Ident("".into())) {
-            let ident = self.parse_ident()?;
+            let mut segments = vec![self.parse_ident()?];
+            while self.match_token(&Token::ColonColon) {
+                segments.push(self.parse_ident()?);
+            }
+            let path = ast::TypePath {
+                segments: segments.clone(),
+                args: Vec::new(),
+            };
             if self.check(&Token::At) {
                 self.advance();
                 let pattern = self.parse_pattern()?;
                 return Some(Pattern::Binding {
-                    name: ident,
+                    name: segments.remove(0),
                     pattern: Box::new(pattern),
                 });
             }
@@ -996,15 +1109,15 @@ impl Parser {
                     }
                 }
                 self.expect(&Token::RParen, ")")?;
+                return Some(Pattern::Constructor { path, args });
+            }
+            if segments.len() > 1 {
                 return Some(Pattern::Constructor {
-                    path: ast::TypePath {
-                        segments: vec![ident],
-                        args: Vec::new(),
-                    },
-                    args,
+                    path,
+                    args: Vec::new(),
                 });
             }
-            return Some(Pattern::Var(ident));
+            return Some(Pattern::Var(segments.remove(0)));
         }
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();

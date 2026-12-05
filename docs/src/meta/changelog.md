@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Rust parser enabled; `lp check` parses items and reports syntax errors.
+- Parser covers struct literals, enums, `match`, lists, tuples, ranges,
+  indexing, method calls, `?`, `import`, `async fn`, and generics; every
+  example parses with the Rust frontend.
 - Top-level scripts wrapped into a synthetic `__top_level` function.
 - Parser tests for hello world, top-level scripts, and malformed input.
 - Lexer tokens for `var`, `extern`, `static`, `&`, and `@`.
