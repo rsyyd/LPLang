@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.26] - 2026-12-05
+
+### Added
+- Recursion depth guard in the C backend: native binaries fail with `maximum
+  recursion depth exceeded` instead of overflowing the stack
+- Out-of-range integer literals are rejected at parse time instead of
+  silently wrapping to a negative value
+- Unary negation of `i64::MIN` is a runtime error, not a panic or wrap
+- Regression tests for native recursion, literal range, and negation overflow
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.26`
+
 ## [0.1.0-alpha.25] - 2026-12-05
 
 ### Added

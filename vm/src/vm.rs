@@ -96,7 +96,6 @@ impl Vm {
 
         let mut stack: Vec<Value> = Vec::new();
         let mut ip = function.start as usize;
-        let env = env;
 
         if depth > MAX_FRAMES {
             return Err(VmError::Runtime("maximum recursion depth exceeded".into()));
@@ -170,7 +169,11 @@ impl Vm {
                     })?;
                     stack.push(match op {
                         lplang_compiler::ast::UnOp::Neg => match operand {
-                            Value::Int(n) => Value::Int(-n),
+                            Value::Int(n) => {
+                                return n.checked_neg().map(Value::Int).ok_or_else(|| {
+                                    VmError::Runtime("integer overflow in negation".into())
+                                });
+                            }
                             Value::Float(f) => Value::Float(-f),
                             other => {
                                 return Err(VmError::Runtime(format!(

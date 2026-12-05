@@ -158,6 +158,10 @@ pub fn generate(items: &[AstNode<Item>]) -> Result<String, CodegenError> {
     codegen.emit_raw("#include <stdbool.h>");
     codegen.emit_raw("#include <stdlib.h>");
     codegen.emit_raw("");
+    // Same recursion limit as the interpreters; prevents native stack overflow.
+    codegen.emit_raw("static long lp_depth = 0;");
+    codegen.emit_raw("#define LP_ENTER() do { if (++lp_depth > 1000) { fprintf(stderr, \"maximum recursion depth exceeded\\n\"); exit(1); } } while (0)");
+    codegen.emit_raw("");
     for function in &functions {
         let header = codegen.signature(function)?;
         codegen.emit_raw(format!("{header};"));
@@ -242,6 +246,7 @@ impl Generator {
         self.emit_raw(format!("{header} {{"));
         self.current_ret = self.fn_rets.get(&function.name).cloned();
         self.indent += 1;
+        self.emit("LP_ENTER();");
         let outer = self.var_types.clone();
         self.var_types = HashMap::new();
         for param in &function.sig.params {
@@ -251,6 +256,7 @@ impl Generator {
         for stmt in &function.body.stmts {
             self.gen_stmt(stmt)?;
         }
+        self.emit("lp_depth--;");
         self.var_types = outer;
         self.indent -= 1;
         self.current_ret = None;
@@ -324,13 +330,19 @@ impl Generator {
                                 "cannot return a value from a void function in the native backend",
                             );
                         }
+                        self.emit("lp_depth--;");
                         self.emit("return;");
                     } else {
                         let expr = match value {
                             Some(inner) => self.gen_expr(inner)?,
                             None => "0".to_string(),
                         };
-                        self.emit(format!("return {expr};"));
+                        // The return value is computed before the depth is
+                        // decremented, so recursive calls still count.
+                        let ctype = self.current_ret.clone().unwrap_or_else(|| "int".into());
+                        self.emit(format!("{ctype} lp_ret = {expr};"));
+                        self.emit("lp_depth--;");
+                        self.emit("return lp_ret;");
                     }
                 }
                 Expr::Assign(target, value) => {

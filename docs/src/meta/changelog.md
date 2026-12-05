@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.26 (2026-12-05)
+
+- Recursion depth guard in native binaries, matching the interpreters.
+- Out-of-range integer literals rejected at parse time.
+- Unary negation of `i64::MIN` is a runtime error.
+- New regression tests for native recursion and overflow.
+
 ## 0.1.0-alpha.25 (2026-12-05)
 
 - Fuzz tests: no hangs and no panics on arbitrary input.

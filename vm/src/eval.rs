@@ -815,7 +815,10 @@ impl Interpreter {
                 let value = self.eval(operand, env)?;
                 match op {
                     UnOp::Neg => match value {
-                        Value::Int(n) => Ok(Value::Int(-n)),
+                        Value::Int(n) => n
+                            .checked_neg()
+                            .map(Value::Int)
+                            .ok_or_else(|| VmError::Runtime("integer overflow in negation".into())),
                         Value::Float(f) => Ok(Value::Float(-f)),
                         _ => Err(VmError::Runtime("unary '-' requires a number".into())),
                     },

@@ -864,6 +864,14 @@ impl Parser {
 
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();
+            if n > i64::MAX as u64 {
+                let span = self.current_span();
+                self.error_at(
+                    format!("integer literal {n} is out of range for a 64-bit int"),
+                    span,
+                );
+                return None;
+            }
             return Some(Expr::Literal(ast::Literal::Int(n as i64)));
         }
         if let Token::Float(n) = self.current_token().clone() {
@@ -1121,6 +1129,14 @@ impl Parser {
         }
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();
+            if n > i64::MAX as u64 {
+                let span = self.current_span();
+                self.error_at(
+                    format!("integer literal {n} is out of range for a 64-bit int"),
+                    span,
+                );
+                return None;
+            }
             return Some(Pattern::Literal(ast::Literal::Int(n as i64)));
         }
         if self.match_token(&Token::LParen) {
