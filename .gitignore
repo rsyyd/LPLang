@@ -27,3 +27,5 @@ examples/*.mjs
 # Release artifacts
 dist/
 release/
+# Generated mdBook output
+docs/book/

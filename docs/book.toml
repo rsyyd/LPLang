@@ -3,13 +3,13 @@ title = "LPLang Book"
 authors = ["rsyyd"]
 language = "en"
 src = "src"
+
+[build]
 build-dir = "book"
 
 [output.html]
 default-theme = "ayu"
 mathjax-support = true
-copy-fonts = true
-curly-quotes = true
 
 [output.html.fold]
 enable = true

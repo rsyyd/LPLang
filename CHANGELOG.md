@@ -23,6 +23,7 @@ All notable changes to LPLang will be documented in this file.
 - Workspace version aligned with the Stage 0 CLI at `0.1.0-alpha.16`
 - Rust workspace pinned to stable; source formatted with stable rustfmt
 - CI clippy runs as a warning until the Rust scaffold is implemented
+- Docs build with mdBook 0.5; obsolete `book.toml` keys removed
 
 ### Added
 - Regression tests for parser recovery and for C backend literal types
