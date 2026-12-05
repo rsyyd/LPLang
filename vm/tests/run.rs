@@ -30,6 +30,29 @@ fn runs_structs_enums_lists_tuples_and_try() -> Result<()> {
 }
 
 #[test]
+fn runs_async_examples() -> Result<()> {
+    for example in ["examples/08_async.lp", "examples/async_demo.lp"] {
+        lplang_vm::run_path(repo_file(example))
+            .unwrap_or_else(|err| panic!("{example} should run: {err}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn spawned_tasks_share_the_global_environment() -> Result<()> {
+    let source = "var xs = []\n\
+                  fn add_to(v: int) {\n    append(xs, v)\n}\n\
+                  let t1 = spawn add_to(1)\n\
+                  let t2 = spawn add_to(2)\n\
+                  await t1\n\
+                  await t2\n\
+                  assert(len(xs) == 2, \"both appends must run\")\n";
+    let temp = std::env::temp_dir().join("lplang-spawn.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)
+}
+
+#[test]
 fn reports_parse_errors() {
     let temp = std::env::temp_dir().join("lplang-broken.lp");
     std::fs::write(&temp, "fn main( {\n").unwrap();

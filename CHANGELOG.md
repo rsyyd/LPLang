@@ -2,6 +2,21 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.20] - 2026-12-05
+
+### Added
+- Real concurrency in the Rust runtime: `spawn` runs the task on its own
+  thread, `await` blocks on a condvar, and task errors propagate to the
+  awaiting side
+- Spawned functions can read script-level variables because top-level
+  statements now run in the global environment, like the Python runtime
+- Concurrency regression test: two spawned tasks appending to one list
+
+### Changed
+- Runtime values moved from `Rc`/`RefCell` to `Arc`/`Mutex` so they can cross
+  thread boundaries
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.20`
+
 ## [0.1.0-alpha.19] - 2026-12-05
 
 ### Added

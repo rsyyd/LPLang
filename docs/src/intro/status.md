@@ -42,10 +42,10 @@ kept as design targets and are not expected to pass `lp check`.
 
 ## Rust runtime limits
 
-The Rust interpreter mirrors the Python Stage 0 runtime with two differences:
-spawned tasks run eagerly on the calling thread instead of concurrently, and
-method calls and closures are not supported yet. Both are reported as runtime
-errors instead of failing silently.
+The Rust interpreter mirrors the Python Stage 0 runtime. `spawn` runs each
+task on its own thread and `await` blocks until it finishes. Method calls and
+closures are not supported yet and are reported as runtime errors instead of
+failing silently.
 
 ## Native backend
 
@@ -56,5 +56,5 @@ requires gcc or clang. Anything outside that subset is reported as a
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.19`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.20`. The
 version is pre-release and changes without notice.

@@ -5,10 +5,9 @@
 //! mirror the Python Stage 0 runtime, including inclusive ranges and integer
 //! division that truncates toward negative infinity.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
-use std::rc::Rc;
+use std::sync::{Arc, Condvar, Mutex};
 
 use lplang_compiler::ast::{self, AstNode, BinOp, Expr, Item, Pattern, Stmt, UnOp};
 
@@ -45,16 +44,76 @@ pub enum Value {
     Bool(bool),
     Str(String),
     Unit,
-    List(Rc<RefCell<Vec<Value>>>),
+    List(Arc<Mutex<Vec<Value>>>),
     Tuple(Vec<Value>),
-    Struct(Rc<RefCell<StructInst>>),
-    Enum(Rc<EnumInst>),
+    Struct(Arc<Mutex<StructInst>>),
+    Enum(Arc<EnumInst>),
     Range(i64, i64),
-    Fn(Rc<LpFn>),
+    Fn(Arc<LpFn>),
     Builtin(&'static str),
-    /// Result slot of a spawned task. The runtime currently runs spawned
-    /// tasks eagerly on the calling thread, so the slot is always full.
-    Handle(Rc<RefCell<Option<Value>>>),
+    /// Handle to a spawned task running on its own thread.
+    Handle(TaskHandle),
+}
+
+/// Shared state for one spawned task: the result slot plus a signal so
+/// `await` can block until the thread finishes.
+#[derive(Clone)]
+pub struct TaskHandle {
+    slot: Arc<Mutex<TaskState>>,
+    signal: Arc<(Mutex<bool>, Condvar)>,
+}
+
+enum TaskState {
+    Running,
+    Done(Value),
+    Failed(String),
+}
+
+impl TaskState {
+    fn clone_state(&self) -> TaskState {
+        match self {
+            TaskState::Running => TaskState::Running,
+            TaskState::Done(value) => TaskState::Done(value.clone()),
+            TaskState::Failed(message) => TaskState::Failed(message.clone()),
+        }
+    }
+}
+
+impl TaskHandle {
+    fn new() -> Self {
+        Self {
+            slot: Arc::new(Mutex::new(TaskState::Running)),
+            signal: Arc::new((Mutex::new(false), Condvar::new())),
+        }
+    }
+
+    fn finish(self, outcome: Result<Value, VmError>) {
+        let value = match outcome {
+            Ok(value) => TaskState::Done(value),
+            Err(VmError::Runtime(message)) => TaskState::Failed(message),
+            Err(VmError::Return(value)) => TaskState::Done(value),
+            Err(VmError::Break) => TaskState::Failed("break outside loop".into()),
+            Err(VmError::Continue) => TaskState::Failed("continue outside loop".into()),
+        };
+        *self.slot.lock().expect("task slot") = value;
+        let (flag, signal) = &*self.signal;
+        *flag.lock().expect("task flag") = true;
+        signal.notify_all();
+    }
+
+    fn wait(self) -> EvalResult {
+        let (flag, signal) = &*self.signal;
+        let mut done = flag.lock().expect("task flag");
+        while !*done {
+            done = signal.wait(done).expect("task signal");
+        }
+        let state = self.slot.lock().expect("task slot").clone_state();
+        match state {
+            TaskState::Done(value) => Ok(value),
+            TaskState::Failed(message) => Err(VmError::Runtime(message)),
+            TaskState::Running => Err(VmError::Runtime("task finished without a result".into())),
+        }
+    }
 }
 
 pub struct StructInst {
@@ -100,7 +159,7 @@ impl fmt::Debug for LpFn {
     }
 }
 
-pub type Env = Rc<RefCell<EnvInner>>;
+pub type Env = Arc<Mutex<EnvInner>>;
 
 #[derive(Default)]
 pub struct EnvInner {
@@ -110,7 +169,7 @@ pub struct EnvInner {
 
 impl EnvInner {
     fn new_child(parent: Env) -> Env {
-        Rc::new(RefCell::new(EnvInner {
+        Arc::new(Mutex::new(EnvInner {
             vars: HashMap::new(),
             parent: Some(parent),
         }))
@@ -120,27 +179,33 @@ impl EnvInner {
 fn lookup(env: &Env, name: &str) -> Option<Value> {
     let mut current = Some(env.clone());
     while let Some(cell) = current {
-        if let Some(value) = cell.borrow().vars.get(name) {
+        if let Some(value) = cell.lock().expect("value lock").vars.get(name) {
             return Some(value.clone());
         }
-        current = cell.borrow().parent.clone();
+        current = cell.lock().expect("value lock").parent.clone();
     }
     None
 }
 
 fn define(env: &Env, name: &str, value: Value) {
-    env.borrow_mut().vars.insert(name.to_string(), value);
+    env.lock()
+        .expect("value lock")
+        .vars
+        .insert(name.to_string(), value);
 }
 
 /// Assigns to an existing binding, searching enclosing scopes like Python.
 fn assign(env: &Env, name: &str, value: Value) -> Result<(), VmError> {
     let mut current = Some(env.clone());
     while let Some(cell) = current {
-        if cell.borrow().vars.contains_key(name) {
-            cell.borrow_mut().vars.insert(name.to_string(), value);
+        if cell.lock().expect("value lock").vars.contains_key(name) {
+            cell.lock()
+                .expect("value lock")
+                .vars
+                .insert(name.to_string(), value);
             return Ok(());
         }
-        current = cell.borrow().parent.clone();
+        current = cell.lock().expect("value lock").parent.clone();
     }
     Err(VmError::Runtime(format!("undefined variable '{name}'")))
 }
@@ -155,15 +220,21 @@ impl Interpreter {
     }
 
     pub fn run_programs(&mut self, programs: &[Vec<AstNode<Item>>]) -> Result<(), VmError> {
-        let globals: Env = Rc::new(RefCell::new(EnvInner::default()));
+        let globals: Env = Arc::new(Mutex::new(EnvInner::default()));
         self.install_builtins(&globals);
         for program in programs {
             self.exec_items(program, &globals)?;
         }
         // The parser groups top-level statements into a synthetic function;
-        // running it is what executes the script part of a file.
-        if let Some(entry) = lookup(&globals, "__top_level") {
-            self.call_value(&entry, Vec::new())?;
+        // its body runs directly in the global environment (like the Python
+        // runtime) so spawned functions can see script-level variables.
+        if let Some(Value::Fn(lp_fn)) = lookup(&globals, "__top_level") {
+            let outcome = self.exec_block(&lp_fn.body, &globals);
+            match outcome {
+                Ok(()) => {}
+                Err(VmError::Return(_)) => {}
+                Err(err) => return Err(err),
+            }
         }
         Ok(())
     }
@@ -206,7 +277,7 @@ impl Interpreter {
                     body: function.body.stmts.clone(),
                     env: env.clone(),
                 };
-                define(env, &function.name, Value::Fn(Rc::new(lp_fn)));
+                define(env, &function.name, Value::Fn(Arc::new(lp_fn)));
                 Ok(())
             }
             Item::Use(_) | Item::Mod(_) | Item::Struct(_) | Item::Enum(_) => Ok(()),
@@ -289,7 +360,7 @@ impl Interpreter {
     ) -> Result<(), VmError> {
         let items: Vec<Value> = match self.eval(iterable, env)? {
             Value::Range(start, end) => (start..=end).map(Value::Int).collect(),
-            Value::List(list) => list.borrow().clone(),
+            Value::List(list) => list.lock().expect("value lock").clone(),
             Value::Tuple(tuple) => tuple,
             Value::Str(text) => text.chars().map(|c| Value::Str(c.to_string())).collect(),
             _ => {
@@ -366,7 +437,7 @@ fn match_pattern(pattern: &Pattern, value: &Value, out: &mut Vec<(String, Value)
                     .all(|(p, v)| match_pattern(p, v, out))
         }
         (Pattern::Array(patterns), Value::List(list)) => {
-            let items = list.borrow();
+            let items = list.lock().expect("value lock");
             patterns.len() == items.len()
                 && patterns
                     .iter()
@@ -455,9 +526,9 @@ fn add_values(lhs: &Value, rhs: &Value) -> EvalResult {
     match (lhs, rhs) {
         (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{a}{b}"))),
         (Value::List(a), Value::List(b)) => {
-            let mut items = a.borrow().clone();
-            items.extend(b.borrow().iter().cloned());
-            Ok(Value::List(Rc::new(RefCell::new(items))))
+            let mut items = a.lock().expect("value lock").clone();
+            items.extend(b.lock().expect("value lock").iter().cloned());
+            Ok(Value::List(Arc::new(Mutex::new(items))))
         }
         _ => arith(lhs, rhs, |a, b| a + b, |a, b| a + b),
     }
@@ -534,13 +605,13 @@ pub fn values_equal(lhs: &Value, rhs: &Value) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| values_equal(x, y))
         }
         (Value::List(a), Value::List(b)) => {
-            let x = a.borrow();
-            let y = b.borrow();
+            let x = a.lock().expect("value lock");
+            let y = b.lock().expect("value lock");
             x.len() == y.len() && x.iter().zip(y.iter()).all(|(i, j)| values_equal(i, j))
         }
         (Value::Struct(a), Value::Struct(b)) => {
-            let x = a.borrow();
-            let y = b.borrow();
+            let x = a.lock().expect("value lock");
+            let y = b.lock().expect("value lock");
             x.type_name == y.type_name
                 && x.fields.len() == y.fields.len()
                 && x.fields
@@ -585,7 +656,7 @@ impl Interpreter {
                 // `Type::Variant` reads as an enum value before it is called.
                 if name.contains("::") {
                     let segments: Vec<&str> = name.split("::").collect();
-                    return Ok(Value::Enum(Rc::new(EnumInst {
+                    return Ok(Value::Enum(Arc::new(EnumInst {
                         type_name: segments[0].to_string(),
                         variant: segments[segments.len() - 1].to_string(),
                         args: Vec::new(),
@@ -605,7 +676,7 @@ impl Interpreter {
                 for element in elements {
                     values.push(self.eval(element, env)?);
                 }
-                Ok(Value::List(Rc::new(RefCell::new(values))))
+                Ok(Value::List(Arc::new(Mutex::new(values))))
             }
             Expr::StructLit { path, fields } => {
                 let type_name = path.segments.join("::");
@@ -613,7 +684,7 @@ impl Interpreter {
                 for field in fields {
                     bound.push((field.name.clone(), self.eval(&field.value, env)?));
                 }
-                Ok(Value::Struct(Rc::new(RefCell::new(StructInst {
+                Ok(Value::Struct(Arc::new(Mutex::new(StructInst {
                     type_name,
                     fields: bound,
                 }))))
@@ -682,16 +753,25 @@ impl Interpreter {
                 "method calls are not supported by the Rust runtime yet".into(),
             )),
             Expr::Spawn(operand) => {
+                // `spawn f(args)` evaluates the callee and arguments here,
+                // then runs the call on its own thread.
+                if let Expr::Call(callee, args) = operand.as_ref() {
+                    let function = self.eval(callee, env)?;
+                    let mut values = Vec::with_capacity(args.len());
+                    for arg in args {
+                        values.push(self.eval(arg, env)?);
+                    }
+                    return self.spawn_call(function, values);
+                }
                 let value = self.eval(operand, env)?;
-                Ok(Value::Handle(Rc::new(RefCell::new(Some(value)))))
+                let handle = TaskHandle::new();
+                handle.clone().finish(Ok(value));
+                Ok(Value::Handle(handle))
             }
             Expr::Await(operand) => {
                 let value = self.eval(operand, env)?;
                 match value {
-                    Value::Handle(slot) => {
-                        let taken = slot.borrow_mut().take();
-                        Ok(taken.unwrap_or(Value::Unit))
-                    }
+                    Value::Handle(handle) => handle.wait(),
                     // Awaiting a plain value (e.g. a direct async call) is a no-op.
                     other => Ok(other),
                 }
@@ -785,7 +865,7 @@ impl Interpreter {
             Value::Fn(lp_fn) => self.call_function(lp_fn, args),
             // Calling a bare enum value constructs a payload variant.
             Value::Enum(instance) if instance.args.is_empty() => {
-                Ok(Value::Enum(Rc::new(EnumInst {
+                Ok(Value::Enum(Arc::new(EnumInst {
                     type_name: instance.type_name.clone(),
                     variant: instance.variant.clone(),
                     args,
@@ -798,7 +878,30 @@ impl Interpreter {
         }
     }
 
-    fn call_function(&mut self, lp_fn: &Rc<LpFn>, args: Vec<Value>) -> EvalResult {
+    /// Runs `function(args)` on a dedicated thread and returns a handle.
+    fn spawn_call(&mut self, function: Value, args: Vec<Value>) -> EvalResult {
+        // Verify the callee is callable before spawning so errors surface on
+        // the calling thread.
+        match &function {
+            Value::Fn(_) | Value::Builtin(_) | Value::Enum(_) => {}
+            other => {
+                return Err(VmError::Runtime(format!(
+                    "{} is not callable",
+                    display(other)
+                )));
+            }
+        }
+        let handle = TaskHandle::new();
+        let thread_handle = handle.clone();
+        std::thread::spawn(move || {
+            let mut task = Interpreter::new();
+            let outcome = task.call_value(&function, args);
+            thread_handle.finish(outcome);
+        });
+        Ok(Value::Handle(handle))
+    }
+
+    fn call_function(&mut self, lp_fn: &Arc<LpFn>, args: Vec<Value>) -> EvalResult {
         if self.depth >= MAX_CALL_DEPTH {
             return Err(VmError::Runtime("maximum recursion depth exceeded".into()));
         }
@@ -860,14 +963,16 @@ impl Interpreter {
                 }
             }
             "len" => match args.as_slice() {
-                [Value::List(list)] => Ok(Value::Int(list.borrow().len() as i64)),
+                [Value::List(list)] => {
+                    Ok(Value::Int(list.lock().expect("value lock").len() as i64))
+                }
                 [Value::Str(text)] => Ok(Value::Int(text.chars().count() as i64)),
                 [Value::Tuple(items)] => Ok(Value::Int(items.len() as i64)),
                 _ => Err(VmError::Runtime("len() requires a list or string".into())),
             },
             "append" => match args.as_slice() {
                 [Value::List(list), value] => {
-                    list.borrow_mut().push(value.clone());
+                    list.lock().expect("value lock").push(value.clone());
                     Ok(Value::Unit)
                 }
                 _ => Err(VmError::Runtime(
@@ -944,7 +1049,8 @@ fn unwrap_variant(args: Vec<Value>, type_name: &str, variant: &str) -> EvalResul
 fn field_get(value: &Value, name: &str) -> EvalResult {
     match value {
         Value::Struct(instance) => instance
-            .borrow()
+            .lock()
+            .expect("value lock")
             .fields
             .iter()
             .find(|(field, _)| field == name)
@@ -952,7 +1058,7 @@ fn field_get(value: &Value, name: &str) -> EvalResult {
             .ok_or_else(|| {
                 VmError::Runtime(format!(
                     "struct {} has no field '{name}'",
-                    instance.borrow().type_name
+                    instance.lock().expect("value lock").type_name
                 ))
             }),
         _ => Err(VmError::Runtime(format!(
@@ -965,7 +1071,7 @@ fn field_get(value: &Value, name: &str) -> EvalResult {
 fn field_set(value: &Value, name: &str, new_value: Value) -> Result<(), VmError> {
     match value {
         Value::Struct(instance) => {
-            let mut borrowed = instance.borrow_mut();
+            let mut borrowed = instance.lock().expect("value lock");
             match borrowed.fields.iter_mut().find(|(field, _)| field == name) {
                 Some(slot) => {
                     slot.1 = new_value;
@@ -1001,7 +1107,7 @@ fn index_get(value: &Value, index: &Value) -> EvalResult {
     };
     match value {
         Value::List(list) => {
-            let items = list.borrow();
+            let items = list.lock().expect("value lock");
             let idx = normalize(items.len() as i64)?;
             Ok(items[idx].clone())
         }
@@ -1024,7 +1130,7 @@ fn index_set(value: &Value, index: &Value, new_value: Value) -> Result<(), VmErr
     };
     match value {
         Value::List(list) => {
-            let mut items = list.borrow_mut();
+            let mut items = list.lock().expect("value lock");
             let len = items.len() as i64;
             let resolved = if *i < 0 { len + *i } else { *i };
             if resolved < 0 || resolved >= len {
@@ -1058,7 +1164,7 @@ pub fn display(value: &Value) -> String {
         Value::Str(text) => text.clone(),
         Value::Unit => "()".into(),
         Value::List(list) => {
-            let items = list.borrow();
+            let items = list.lock().expect("value lock");
             let inner: Vec<String> = items.iter().map(repr_value).collect();
             format!("[{}]", inner.join(", "))
         }
@@ -1067,7 +1173,7 @@ pub fn display(value: &Value) -> String {
             format!("({})", inner.join(", "))
         }
         Value::Struct(instance) => {
-            let borrowed = instance.borrow();
+            let borrowed = instance.lock().expect("value lock");
             let inner: Vec<String> = borrowed
                 .fields
                 .iter()
