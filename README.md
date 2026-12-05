@@ -94,17 +94,19 @@ cargo build --release
 ./target/release/lp check examples/01_basics.lp
 ```
 
-Limits of the Rust runtime: spawned tasks run eagerly on the calling thread
-instead of concurrently, method calls and closures are not supported yet, and
-`lp check` still parses without type-checking.
+Limits of the Rust toolchain: `lp check` type-checks with the same rules as
+the Python checker, but the resolver and bytecode VM are still stubs. Spawned
+tasks run eagerly on the calling thread instead of concurrently, and method
+calls and closures are not supported yet.
 
 | Part | State |
 |------|-------|
 | Python Stage 0 interpreter | Works for the examples |
 | Rust Stage 0 interpreter | Runs the examples |
+| Rust type checker | Minimal, mirrors the Python checker |
 | Native C backend | Experimental, small subset |
 | Rust lexer, parser, AST, HIR | Present |
-| Rust resolver, type checker, bytecode VM | Stubs |
+| Rust resolver, bytecode VM | Stubs |
 | Formatter, LSP, package manager | Stubs |
 
 ## Goals

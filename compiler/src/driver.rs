@@ -2,7 +2,8 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 use crate::{
-    diagnostics::DiagnosticBag, hir::Target, lexer::Lexer, parser::Parser, versioning::VersionInfo,
+    diagnostics::DiagnosticBag, hir::Target, lexer::Lexer, loader, parser::Parser,
+    typecheck::TypeChecker, versioning::VersionInfo,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -28,9 +29,33 @@ impl CompilerDriver {
     }
 
     pub fn compile_file(&mut self, path: &Path) -> Result<()> {
-        let source = std::fs::read_to_string(path)
-            .with_context(|| format!("Failed to read {}", path.display()))?;
-        self.compile_source(&source, &path.display().to_string())
+        let modules = loader::load_programs(path)?;
+        let mut checker = TypeChecker::new();
+        let mut item_count = 0;
+        for module in &modules {
+            checker.check_program(&module.items);
+            item_count += module.items.len();
+        }
+        let diagnostics = checker.into_diagnostics();
+        if diagnostics.has_errors() {
+            diagnostics.emit();
+            let messages: Vec<String> = diagnostics
+                .into_vec()
+                .iter()
+                .map(|d| d.message.clone())
+                .collect();
+            return Err(anyhow::anyhow!("Type errors:\n{}", messages.join("\n")));
+        }
+
+        if self.opts.check_only {
+            println!("OK: {} (checked {} items)", path.display(), item_count);
+            return Ok(());
+        }
+
+        Err(anyhow::anyhow!(
+            "{:?} code generation is not implemented yet",
+            self.opts.target
+        ))
     }
 
     pub fn compile_source(&mut self, source: &str, filename: &str) -> Result<()> {
@@ -47,7 +72,20 @@ impl CompilerDriver {
             return Err(anyhow::anyhow!("Parse errors"));
         }
 
-        // TODO: resolver, type checker, and codegen.
+        let mut checker = TypeChecker::new();
+        checker.check_program(&ast);
+        let diagnostics = checker.into_diagnostics();
+        if diagnostics.has_errors() {
+            diagnostics.emit();
+            let messages: Vec<String> = diagnostics
+                .into_vec()
+                .iter()
+                .map(|d| d.message.clone())
+                .collect();
+            return Err(anyhow::anyhow!("Type errors:\n{}", messages.join("\n")));
+        }
+
+        // TODO: resolver, and codegen.
 
         if self.opts.emit_hir {
             println!("HIR not yet implemented");

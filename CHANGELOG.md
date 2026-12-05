@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.19] - 2026-12-05
+
+### Added
+- Rust type checker: `lp check` reports undefined variables and functions,
+  arity and argument mismatches, let/assignment and return type mismatches,
+  non-bool conditions, unknown type names, and enum constructor errors, with
+  the same messages as the Python checker
+- Module loading moved into the compiler crate so `lp check` resolves imports
+  (same directory, then `std/`) before checking
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.19`
+
 ## [0.1.0-alpha.18] - 2026-12-05
 
 ### Added

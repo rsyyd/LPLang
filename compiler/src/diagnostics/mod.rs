@@ -84,6 +84,16 @@ impl DiagnosticBag {
         });
     }
 
+    /// Error without a source label, for checks that no longer carry spans.
+    pub fn error_plain(&mut self, message: impl Into<String>) {
+        self.diagnostics.push(Diagnostic {
+            kind: DiagnosticKind::Error,
+            message: message.into(),
+            labels: Vec::new(),
+            notes: Vec::new(),
+        });
+    }
+
     pub fn warning(&mut self, message: impl Into<String>, span: Span) {
         self.diagnostics.push(Diagnostic {
             kind: DiagnosticKind::Warning,
