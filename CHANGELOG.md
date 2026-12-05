@@ -2,6 +2,20 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.22] - 2026-12-05
+
+### Added
+- Native C backend in Rust: `lp build <file>` emits C for the Stage 0 subset
+  (integers, floats, bools, strings, arithmetic, comparisons, `if`/`else`,
+  `while`, functions with recursion, `println`/`print`/`assert`) and compiles
+  it with `cc`/`gcc`/`clang`; unsupported constructs fail with a clear
+  `CodegenError`
+- `lp build` now takes a file argument; `--target` accepts `native`
+- Five codegen tests, including a build-and-run check of `07_native.lp`
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.22`
+
 ## [0.1.0-alpha.21] - 2026-12-05
 
 ### Added

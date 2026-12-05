@@ -49,12 +49,14 @@ failing silently.
 
 ## Native backend
 
-`lp build` emits C for a small subset: integers, floats, booleans, strings,
-arithmetic, comparisons, `if`/`else`, `while`, functions, and `println`. It
-requires gcc or clang. Anything outside that subset is reported as a
-`CodegenError`; it is not silently compiled.
+`lp build` compiles a small subset to a native binary through C: integers,
+floats, booleans, strings, arithmetic, comparisons, `if`/`else`, `while`,
+functions with recursion, and `println`. It needs `cc`, `gcc`, or `clang` on
+`PATH`. Anything outside that subset — imports, lists, structs, enums,
+tuples, and `match` — is reported as a `CodegenError`; it is not silently
+miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.21`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.22`. The
 version is pre-release and changes without notice.

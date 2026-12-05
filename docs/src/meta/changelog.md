@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.22 (2026-12-05)
+
+- Native C backend in Rust: `lp build <file>` compiles the Stage 0 subset
+  with `cc`/`gcc`/`clang`; unsupported constructs fail with `CodegenError`.
+- `lp build` takes a file argument.
+
 ## 0.1.0-alpha.21 (2026-12-05)
 
 - Real `lp fmt`: brace-depth indentation, trailing whitespace trim, `#` →

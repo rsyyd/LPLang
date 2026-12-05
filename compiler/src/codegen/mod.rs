@@ -1,3 +1,5 @@
+pub mod native;
+
 pub mod bytecode {
     pub fn generate(_hir: &crate::hir::HirPackage) -> anyhow::Result<Vec<u8>> {
         Ok(Vec::new())
