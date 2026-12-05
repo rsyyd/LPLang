@@ -1,7 +1,6 @@
 use clap::{Parser, Subcommand};
 use lplang_compiler::hir::Target;
 use lplang_compiler::{CompileOptions, CompilerDriver};
-use lplang_fmt; // workspace member
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -91,12 +90,7 @@ fn main() -> anyhow::Result<()> {
             driver.compile_file(&file)?;
         }
         Commands::Run { file, args: _ } => {
-            let mut driver = CompilerDriver::new(CompileOptions {
-                target: Target::Bytecode,
-                ..Default::default()
-            });
-            driver.compile_file(&file)?;
-            // TODO: actually run via VM
+            lplang_vm::run_path(&file)?;
         }
         Commands::Build { target, release: _ } => {
             let target = target

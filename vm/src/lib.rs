@@ -1,8 +1,10 @@
 //! LPLang Bytecode VM
 
 pub mod bytecode;
+pub mod eval;
 pub mod gc;
 pub mod interpreter;
+pub mod loader;
 pub mod runtime;
 
 use anyhow::Result;
@@ -24,6 +26,15 @@ impl Default for VmConfig {
             gc_threshold: 1024 * 1024,   // 1MB
         }
     }
+}
+
+/// Loads a `.lp` file (with imports) and executes it with the Stage 0
+/// tree-walk interpreter.
+pub fn run_path(path: &Path) -> Result<()> {
+    let programs = loader::load_programs(path)?;
+    eval::Interpreter::new()
+        .run_programs(&programs)
+        .map_err(|err| anyhow::anyhow!(err.to_string()))
 }
 
 /// Virtual machine instance.

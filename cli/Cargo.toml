@@ -1,0 +1,20 @@
+[package]
+name = "lplang-cli"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+authors = { workspace = true }
+description = "LPLang toolchain CLI"
+publish = false
+
+[[bin]]
+name = "lp"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+lplang-compiler = { path = "../compiler" }
+lplang-fmt = { path = "../fmt" }
+lplang-vm = { path = "../vm" }

@@ -10,11 +10,12 @@ The repository holds two codebases:
 - `compiler/*.py` is the Stage 0 interpreter. It parses, type-checks, and runs
   the examples in `examples/`. It is the reference for the current subset.
 - `compiler/src/` is the Rust compiler. Its lexer and parser handle every
-  Stage 0 example. The resolver, type checker, code generator, and VM are
-  stubs, so it cannot run a program yet.
+  Stage 0 example, and `vm/` runs them with a tree-walk interpreter that
+  mirrors the Python runtime. The resolver, type checker, and bytecode VM are
+  still stubs.
 
-The `tools/lp` command uses the Python implementation. The Rust binary named
-`lp` parses input and prints how many AST items it found.
+The `tools/lp` command uses the Python implementation. The Rust `lp` binary
+parses and runs the same files.
 
 ## Supported by the Stage 0 interpreter
 
@@ -39,6 +40,13 @@ stubs.
 `examples/future/` contains programs that depend on missing features. They are
 kept as design targets and are not expected to pass `lp check`.
 
+## Rust runtime limits
+
+The Rust interpreter mirrors the Python Stage 0 runtime with two differences:
+spawned tasks run eagerly on the calling thread instead of concurrently, and
+method calls and closures are not supported yet. Both are reported as runtime
+errors instead of failing silently.
+
 ## Native backend
 
 `lp build` emits C for a small subset: integers, floats, booleans, strings,
@@ -48,5 +56,5 @@ requires gcc or clang. Anything outside that subset is reported as a
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.17`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.18`. The
 version is pre-release and changes without notice.

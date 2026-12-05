@@ -1,0 +1,70 @@
+use std::path::Path;
+
+use anyhow::Result;
+
+#[test]
+fn runs_hello_world() -> Result<()> {
+    lplang_vm::run_path(repo_file("examples/hello.lp"))
+}
+
+#[test]
+fn runs_basic_example() -> Result<()> {
+    lplang_vm::run_path(repo_file("examples/01_basics.lp"))
+}
+
+#[test]
+fn runs_structs_enums_lists_tuples_and_try() -> Result<()> {
+    for example in [
+        "examples/02_structs.lp",
+        "examples/03_enums.lp",
+        "examples/06_lists.lp",
+        "examples/09_try_operator.lp",
+        "examples/12_for_in_loop.lp",
+        "examples/13_tuples.lp",
+        "examples/fibonacci.lp",
+    ] {
+        lplang_vm::run_path(repo_file(example))
+            .unwrap_or_else(|err| panic!("{example} should run: {err}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn reports_parse_errors() {
+    let temp = std::env::temp_dir().join("lplang-broken.lp");
+    std::fs::write(&temp, "fn main( {\n").unwrap();
+    let result = lplang_vm::run_path(&temp);
+    assert!(result.is_err(), "malformed input must fail");
+}
+
+#[test]
+fn reports_assertion_failures() {
+    let temp = std::env::temp_dir().join("lplang-assert.lp");
+    std::fs::write(&temp, "assert(1 == 2, \"math is broken\")\n").unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("failing assert must error");
+    assert!(
+        err.to_string().contains("assert failed: math is broken"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
+fn reports_undefined_variables() {
+    let temp = std::env::temp_dir().join("lplang-undefined.lp");
+    std::fs::write(&temp, "println(mystery)\n").unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("undefined variable must error");
+    assert!(
+        err.to_string().contains("undefined variable 'mystery'"),
+        "unexpected error: {err}"
+    );
+}
+
+fn repo_file(relative: &str) -> &'static Path {
+    // Tests run from the crate directory; examples live two levels up.
+    let absolute = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(relative)
+        .canonicalize()
+        .expect("example file should exist");
+    Box::leak(absolute.into_boxed_path())
+}
