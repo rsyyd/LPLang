@@ -44,11 +44,15 @@ pub struct Path {
 
 impl Path {
     pub fn new(path: &str) -> Self {
-        Self { path: path.to_string() }
+        Self {
+            path: path.to_string(),
+        }
     }
 
     pub fn join(&self, other: &str) -> Self {
-        Self { path: format!("{}/{}", self.path, other) }
+        Self {
+            path: format!("{}/{}", self.path, other),
+        }
     }
 
     pub fn exists(&self) -> bool {

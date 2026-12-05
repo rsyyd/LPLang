@@ -17,7 +17,7 @@ use anyhow::Result;
 use std::path::Path;
 
 pub use driver::{CompileOptions, CompilerDriver};
-pub use hir::{HirItem, HirModule, HirPackage, Target, Artifact};
+pub use hir::{Artifact, HirItem, HirModule, HirPackage, Target};
 
 pub fn compile_file(path: &Path, opts: CompileOptions) -> Result<()> {
     let mut driver = CompilerDriver::new(opts);

@@ -4,3 +4,6 @@
 # Override .lp files
 *.lp linguist-language=Lumpo Language
 *.lp linguist-detectable=true
+
+# Keep Rust sources LF on every platform so rustfmt agrees with CI
+*.rs text eol=lf

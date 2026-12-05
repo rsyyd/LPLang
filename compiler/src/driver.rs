@@ -1,12 +1,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use crate::{
-    diagnostics::DiagnosticBag,
-    hir::Target,
-    lexer::Lexer,
-    versioning::VersionInfo,
-};
+use crate::{diagnostics::DiagnosticBag, hir::Target, lexer::Lexer, versioning::VersionInfo};
 
 #[derive(Debug, Clone, Default)]
 pub struct CompileOptions {

@@ -6,7 +6,9 @@
 - `?` works on literals, parenthesized and unary expressions, `await`, `spawn`,
   and `match`.
 - Native C backend infers string, float, and bool types for unannotated `let`.
-- `//` is the canonical comment syntax in all examples.
+- `//` is the canonical comment syntax in all examples and both lexers.
+- Rust workspace pinned to stable; source formatted with stable rustfmt.
+- Docs build with mdBook 0.5; obsolete `book.toml` keys removed.
 - Examples that need unimplemented features moved to `examples/future/`.
 - Added parser recovery and C backend regression tests.
 - Added a Python test job to CI.

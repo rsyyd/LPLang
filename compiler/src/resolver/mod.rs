@@ -41,7 +41,10 @@ impl Resolver {
         resolver
     }
 
-    pub fn resolve(self, _items: Vec<crate::ast::AstNode<Item>>) -> Result<Vec<crate::hir::HirItem>, DiagnosticBag> {
+    pub fn resolve(
+        self,
+        _items: Vec<crate::ast::AstNode<Item>>,
+    ) -> Result<Vec<crate::hir::HirItem>, DiagnosticBag> {
         // TODO: implement resolver
         if self.diagnostics.has_errors() {
             Err(self.diagnostics)
@@ -53,7 +56,11 @@ impl Resolver {
     fn enter_scope(&mut self) {
         let id = self.next_scope_id;
         self.next_scope_id += 1;
-        let parent = if self.scopes.is_empty() { None } else { Some(self.current_scope) };
+        let parent = if self.scopes.is_empty() {
+            None
+        } else {
+            Some(self.current_scope)
+        };
         self.scopes.push(Scope {
             id,
             parent,
@@ -75,7 +82,8 @@ impl Resolver {
     fn declare(&mut self, name: String, item: ResolvedItem, span: Span) -> Result<(), ()> {
         let scope = self.current_scope_mut();
         if scope.items.contains_key(&name) {
-            self.diagnostics.error(format!("'{}' already declared in this scope", name), span);
+            self.diagnostics
+                .error(format!("'{}' already declared in this scope", name), span);
             return Err(());
         }
         scope.items.insert(name, item);

@@ -1,4 +1,4 @@
-use ariadne::{Label, Report, ReportKind, FnCache};
+use ariadne::{FnCache, Label, Report, ReportKind};
 use std::collections::HashMap;
 use std::fmt;
 
@@ -103,7 +103,9 @@ impl DiagnosticBag {
     }
 
     pub fn has_errors(&self) -> bool {
-        self.diagnostics.iter().any(|d| d.kind == DiagnosticKind::Error)
+        self.diagnostics
+            .iter()
+            .any(|d| d.kind == DiagnosticKind::Error)
     }
 
     pub fn emit(&self) {

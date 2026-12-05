@@ -81,8 +81,15 @@ pub struct HirTrait {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum HirTraitItem {
     Fn(HirFunction),
-    TypeAlias { name: String, ty: HirType },
-    Const { name: String, ty: HirType, value: HirExpr },
+    TypeAlias {
+        name: String,
+        ty: HirType,
+    },
+    Const {
+        name: String,
+        ty: HirType,
+        value: HirExpr,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,8 +103,15 @@ pub struct HirImpl {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum HirImplItem {
     Fn(HirFunction),
-    TypeAlias { name: String, ty: HirType },
-    Const { name: String, ty: HirType, value: HirExpr },
+    TypeAlias {
+        name: String,
+        ty: HirType,
+    },
+    Const {
+        name: String,
+        ty: HirType,
+        value: HirExpr,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,10 +171,17 @@ pub enum HirExpr {
     Nursery(Vec<HirStmt>),
     UnsafeBlock(Vec<HirStmt>),
     ComptimeBlock(Vec<HirStmt>),
-    StructLit { path: HirTypePath, fields: Vec<HirStructFieldExpr> },
+    StructLit {
+        path: HirTypePath,
+        fields: Vec<HirStructFieldExpr>,
+    },
     ArrayLit(Vec<HirExpr>),
     TupleLit(Vec<HirExpr>),
-    Closure { params: Vec<HirParam>, body: Box<HirExpr>, is_async: bool },
+    Closure {
+        params: Vec<HirParam>,
+        body: Box<HirExpr>,
+        is_async: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,8 +204,14 @@ pub enum HirPattern {
     Wildcard,
     Tuple(Vec<HirPattern>),
     Array(Vec<HirPattern>),
-    Constructor { path: HirTypePath, args: Vec<HirPattern> },
-    Binding { name: String, pattern: Box<HirPattern> },
+    Constructor {
+        path: HirTypePath,
+        args: Vec<HirPattern>,
+    },
+    Binding {
+        name: String,
+        pattern: Box<HirPattern>,
+    },
     Rest,
 }
 
@@ -196,7 +223,12 @@ pub struct HirBlockExpr {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum HirStmt {
     Expr(HirExpr),
-    Let { pattern: HirPattern, ty: Option<HirType>, value: HirExpr, mutable: bool },
+    Let {
+        pattern: HirPattern,
+        ty: Option<HirType>,
+        value: HirExpr,
+        mutable: bool,
+    },
     Empty,
 }
 
@@ -231,9 +263,20 @@ pub struct HirTypePath {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PrimitiveTy {
     Bool,
-    I8, I16, I32, I64, I128, Isize,
-    U8, U16, U32, U64, U128, Usize,
-    F32, F64,
+    I8,
+    I16,
+    I32,
+    I64,
+    I128,
+    Isize,
+    U8,
+    U16,
+    U32,
+    U64,
+    U128,
+    Usize,
+    F32,
+    F64,
     Char,
     Str,
     Never,
@@ -247,15 +290,32 @@ pub enum Mutability {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum HirBinOp {
-    Add, Sub, Mul, Div, Rem,
-    Eq, Ne, Lt, Le, Gt, Ge,
-    And, Or,
-    BitAnd, BitOr, BitXor,
-    Shl, Shr,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum HirUnOp {
-    Neg, Not, BitNot,
-    Deref, Ref, RefMut,
+    Neg,
+    Not,
+    BitNot,
+    Deref,
+    Ref,
+    RefMut,
 }

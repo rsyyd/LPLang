@@ -8,10 +8,14 @@ pub struct Vec<T> {
 
 impl<T> Vec<T> {
     pub const fn new() -> Self {
-        Self { ptr: std::ptr::null_mut(), len: 0, cap: 0 }
+        Self {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        }
     }
 
-    pub fn push(&mut self, value: T) {
+    pub fn push(&mut self, _value: T) {
         // TODO
     }
 
@@ -35,18 +39,20 @@ pub struct Map<K, V> {
 
 impl<K, V> Map<K, V> {
     pub fn new() -> Self {
-        Self { _marker: std::marker::PhantomData }
+        Self {
+            _marker: std::marker::PhantomData,
+        }
     }
 
-    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+    pub fn insert(&mut self, _key: K, _value: V) -> Option<V> {
         None
     }
 
-    pub fn get(&self, key: &K) -> Option<&V> {
+    pub fn get(&self, _key: &K) -> Option<&V> {
         None
     }
 
-    pub fn remove(&mut self, key: &K) -> Option<V> {
+    pub fn remove(&mut self, _key: &K) -> Option<V> {
         None
     }
 }
@@ -57,14 +63,16 @@ pub struct Set<T> {
 
 impl<T> Set<T> {
     pub fn new() -> Self {
-        Self { _marker: std::marker::PhantomData }
+        Self {
+            _marker: std::marker::PhantomData,
+        }
     }
 
-    pub fn insert(&mut self, value: T) -> bool {
+    pub fn insert(&mut self, _value: T) -> bool {
         false
     }
 
-    pub fn contains(&self, value: &T) -> bool {
+    pub fn contains(&self, _value: &T) -> bool {
         false
     }
 }
@@ -75,11 +83,15 @@ pub struct String {
 
 impl String {
     pub fn new() -> Self {
-        Self { vec: std::vec::Vec::new() }
+        Self {
+            vec: std::vec::Vec::new(),
+        }
     }
 
     pub fn from(s: &str) -> Self {
-        Self { vec: s.as_bytes().to_vec() }
+        Self {
+            vec: s.as_bytes().to_vec(),
+        }
     }
 
     pub fn push_str(&mut self, s: &str) {

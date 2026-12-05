@@ -19,9 +19,9 @@ pub struct VmConfig {
 impl Default for VmConfig {
     fn default() -> Self {
         Self {
-            stack_size: 1024 * 1024,      // 1MB
-            heap_size: 64 * 1024 * 1024,  // 64MB
-            gc_threshold: 1024 * 1024,    // 1MB
+            stack_size: 1024 * 1024,     // 1MB
+            heap_size: 64 * 1024 * 1024, // 64MB
+            gc_threshold: 1024 * 1024,   // 1MB
         }
     }
 }

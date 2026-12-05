@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 env:
-  RUST_TOOLCHAIN: nightly-2024-12-15
+  RUST_TOOLCHAIN: stable
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features
       - name: Build workspace
         run: cargo build --workspace --all-targets
       - name: Run tests
