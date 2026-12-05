@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-alpha.25 (2026-12-05)
+
+- Fuzz tests: no hangs and no panics on arbitrary input.
+- Checked integer arithmetic: overflow is a runtime error.
+- Task panic containment: `await` raises task failures instead of hanging.
+- `forbid`/`deny(unsafe_code)` in the toolchain; raw pointers stay in the GC
+  scaffold.
+- New security reference page with tested guarantees and their limits.
+
 ## 0.1.0-alpha.24 (2026-12-05)
 
 - Bytecode compiler and stack-machine VM are the default `lp run` path;

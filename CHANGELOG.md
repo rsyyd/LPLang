@@ -2,6 +2,24 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.25] - 2026-12-05
+
+### Added
+- Fuzz tests: 4000 random byte strings through the Rust lexer/parser and 120
+  through the Python frontend, asserting no hangs and no panics
+- Checked integer arithmetic: overflow becomes a runtime error instead of
+  wrapping or panicking
+- Task panic containment: a spawned task that fails (including a Rust panic)
+  marks its handle as failed, and `await` raises the failure instead of
+  hanging
+- `forbid(unsafe_code)` in compiler and CLI crates; `deny(unsafe_code)` in
+  `vm`, with raw pointers confined to the GC scaffold
+- Security reference page listing tested guarantees and their limits
+
+### Changed
+- VM stack underflow is reported as a runtime error instead of a panic
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.25`
+
 ## [0.1.0-alpha.24] - 2026-12-05
 
 ### Added

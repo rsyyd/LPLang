@@ -565,15 +565,18 @@ impl Interpreter {
 pub(crate) fn apply_binary(op: BinOp, lhs: Value, rhs: Value) -> EvalResult {
     match op {
         BinOp::Add => add_values(&lhs, &rhs),
-        BinOp::Sub => arith(&lhs, &rhs, |a, b| a - b, |a, b| a - b),
-        BinOp::Mul => arith(&lhs, &rhs, |a, b| a * b, |a, b| a * b),
+        BinOp::Sub => checked_arith(&lhs, &rhs, |a, b| a.checked_sub(b), |a, b| a - b),
+        BinOp::Mul => checked_arith(&lhs, &rhs, |a, b| a.checked_mul(b), |a, b| a * b),
         BinOp::Div => match (&lhs, &rhs) {
             (Value::Int(a), Value::Int(b)) => {
                 if *b == 0 {
                     Err(VmError::Runtime("division by zero".into()))
                 } else {
                     // Python-style floor division for int operands.
-                    Ok(Value::Int(a.div_euclid(*b)))
+                    match a.checked_div_euclid(*b) {
+                        Some(value) => Ok(Value::Int(value)),
+                        None => Err(VmError::Runtime("integer overflow in division".into())),
+                    }
                 }
             }
             (Value::Float(a), Value::Float(b)) => float_div(*a, *b),
@@ -590,7 +593,10 @@ pub(crate) fn apply_binary(op: BinOp, lhs: Value, rhs: Value) -> EvalResult {
                 if *b == 0 {
                     Err(VmError::Runtime("division by zero".into()))
                 } else {
-                    Ok(Value::Int(a.rem_euclid(*b)))
+                    match a.checked_rem_euclid(*b) {
+                        Some(value) => Ok(Value::Int(value)),
+                        None => Err(VmError::Runtime("integer overflow in remainder".into())),
+                    }
                 }
             }
             _ => arith(&lhs, &rhs, |a, b| a % b, |a, b| a % b),
@@ -612,7 +618,31 @@ fn add_values(lhs: &Value, rhs: &Value) -> EvalResult {
             items.extend(b.lock().expect("value lock").iter().cloned());
             Ok(Value::List(Arc::new(Mutex::new(items))))
         }
-        _ => arith(lhs, rhs, |a, b| a + b, |a, b| a + b),
+        _ => checked_arith(lhs, rhs, |a, b| a.checked_add(b), |a, b| a + b),
+    }
+}
+
+/// Like `arith`, but integer overflow becomes a runtime error instead of a
+/// panic in debug or a silent wrap in release builds.
+fn checked_arith(
+    lhs: &Value,
+    rhs: &Value,
+    int_op: impl FnOnce(i64, i64) -> Option<i64>,
+    float_op: impl FnOnce(f64, f64) -> f64,
+) -> EvalResult {
+    match (lhs, rhs) {
+        (Value::Int(a), Value::Int(b)) => match int_op(*a, *b) {
+            Some(value) => Ok(Value::Int(value)),
+            None => Err(VmError::Runtime("integer overflow".into())),
+        },
+        (Value::Float(a), Value::Float(b)) => Ok(Value::Float(float_op(*a, *b))),
+        (Value::Int(a), Value::Float(b)) => Ok(Value::Float(float_op(*a as f64, *b))),
+        (Value::Float(a), Value::Int(b)) => Ok(Value::Float(float_op(*a, *b as f64))),
+        _ => Err(VmError::Runtime(format!(
+            "cannot apply arithmetic to {} and {}",
+            display(lhs),
+            display(rhs)
+        ))),
     }
 }
 
@@ -977,7 +1007,15 @@ impl Interpreter {
         let thread_handle = handle.clone();
         std::thread::spawn(move || {
             let mut task = Interpreter::new();
-            let outcome = task.call_value(&function, args);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                task.call_value(&function, args)
+            }))
+            .unwrap_or_else(|payload| {
+                Err(VmError::Runtime(format!(
+                    "task panicked: {}",
+                    panic_message(payload)
+                )))
+            });
             thread_handle.finish(outcome);
         });
         Ok(Value::Handle(handle))
@@ -1014,6 +1052,16 @@ impl Interpreter {
     fn call_builtin(&mut self, name: &str, args: Vec<Value>) -> EvalResult {
         dispatch_builtin(name, args)
     }
+}
+
+pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        return (*text).to_string();
+    }
+    if let Some(text) = payload.downcast_ref::<String>() {
+        return text.clone();
+    }
+    "unknown panic".to_string()
 }
 
 pub(crate) fn dispatch_builtin(name: &str, args: Vec<Value>) -> EvalResult {

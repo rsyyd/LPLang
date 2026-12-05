@@ -58,6 +58,29 @@ fn spawned_tasks_share_the_global_environment() -> Result<()> {
 }
 
 #[test]
+fn integer_overflow_is_an_error_not_a_wrap_or_panic() {
+    let temp = std::env::temp_dir().join("lplang-overflow.lp");
+    std::fs::write(&temp, "let x = 9223372036854775807\nprintln(x + 1)\n").unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("overflow must be reported");
+    assert!(
+        err.to_string().contains("integer overflow"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
+fn task_failures_reach_the_awaiting_side() {
+    let source = "fn boom() {\n    return 1 / 0\n}\nlet t = spawn boom()\nawait t\n";
+    let temp = std::env::temp_dir().join("lplang-task-failure.lp");
+    std::fs::write(&temp, source).unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("await must surface the failure");
+    assert!(
+        err.to_string().contains("division by zero"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
 fn reports_parse_errors() {
     let temp = std::env::temp_dir().join("lplang-broken.lp");
     std::fs::write(&temp, "fn main( {\n").unwrap();
