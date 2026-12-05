@@ -1,7 +1,7 @@
 # Async & Concurrency
 
 ```lp
-async fn task(id: u32, delay_ms: u64) {
+async fn task(id: int, delay_ms: int) {
     print("Task {id} starting")
     sleep(Duration::from_millis(delay_ms)).await
     print("Task {id} done")

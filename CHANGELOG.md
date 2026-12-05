@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.23] - 2026-12-05
+
+### Changed
+- Docs sweep: every aspirational page carries a "design target" notice, the
+  type reference describes the real primitives (`int`, `float`, `bool`,
+  `string`, `list`, `tuple`), the lexical reference documents `//` comments
+  and the actual keywords, and tutorial examples use the working subset
+  (`int`/`string`, `Result` without generics)
+- Tooling reference describes the real `lp check`/`run`/`fmt`/`build`
+- Three docs tests added to the Python suite: SUMMARY links resolve, every
+  page is linked, and no `#` comments appear inside code fences
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.23`
+
 ## [0.1.0-alpha.22] - 2026-12-05
 
 ### Added

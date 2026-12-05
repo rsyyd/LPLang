@@ -2,13 +2,13 @@
 
 ```lp
 struct User {
-    id: u64,
-    name: String,
-    email: String,
+    id: int,
+    name: string,
+    email: string,
 }
 
-enum Result<T, E> {
-    Ok(T),
-    Err(E),
+enum Result {
+    Ok(int),
+    Err(string),
 }
 ```

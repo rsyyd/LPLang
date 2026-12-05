@@ -1,5 +1,10 @@
 # Why LPLang?
 
+> **Status: design target.** This page describes features that are not
+> implemented in the Stage 0 subset yet. See [Status](../intro/status.md)
+> for what works today.
+
+
 LPLang is a pragmatic programming language designed for developers who want:
 
 - **Familiar syntax** — Python-like with Rust-style types

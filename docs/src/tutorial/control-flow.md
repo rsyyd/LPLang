@@ -1,17 +1,17 @@
 # Control Flow
 
 ```lp
-# If expressions
+// If expressions
 let result = if x > 0 { "positive" } else { "negative" };
 
-# Match expressions
+// Match expressions
 match value {
     0 => "zero",
     1 => "one",
     n => format!("number: {}", n),
 }
 
-# Loops
+// Loops
 while condition { body }
 for item in collection { body }
 loop { body }

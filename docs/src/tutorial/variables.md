@@ -1,15 +1,15 @@
 # Variables & Types
 
 ```lp
-# Type inference
+// Type inference
 let x = 42        # i64
-let y = "hello"   # String
+let y = "hello"   // string
 
-# Explicit types
-let z: i32 = 10
-let name: String = "world"
+// Explicit types
+let z: int = 10
+let name: string = "world"
 
-# Mutable
+// Mutable
 let mut count = 0
 count += 1
 ```
