@@ -7,8 +7,11 @@
 
 LPLang is a pragmatic programming language designed for developers who want:
 
-- **Familiar syntax** — Python-like with Rust-style types
-- **No GC pauses** — ARC + cycle detector for deterministic memory
-- **Structured concurrency** — Nurseries instead of goroutines
-- **Gradual typing** — Types when you want them, dynamic when you don't
-- **Batteries included** — HTTP, JSON, crypto in stdlib
+- Python-like syntax with Rust-style type annotations
+- Deterministic memory through ARC plus a cycle detector, without a tracing GC
+- Structured concurrency through nurseries rather than bare threads
+- Types where they help, dynamic behavior where they do not
+- HTTP, JSON, and crypto in the standard library
+
+These are the project's goals, not its current feature list. The status page
+tracks what is implemented.

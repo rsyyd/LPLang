@@ -1,7 +1,9 @@
 # LPLang
 
-A small language project with familiar syntax, gradual typing, and a compiler
-that is being built in public.
+LPLang is a small programming language and compiler. The working toolchain is
+written in Rust: it parses and type-checks programs, runs them on a bytecode
+VM, formats source, and builds native binaries through C. A Python
+implementation of the same Stage 0 subset lives in `compiler/` for comparison.
 
 [![CI](https://github.com/rsyyd/LPLang/workflows/CI/badge.svg)](https://github.com/rsyyd/LPLang/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -10,21 +12,23 @@ that is being built in public.
 
 LPLang is pre-alpha. The repository contains two implementations:
 
-- `compiler/*.py` is the Stage 0 interpreter. It runs the examples and is the
-  reference for the current language subset.
-- `compiler/src/` is the Rust compiler. It has a lexer, AST and HIR types, and
-  stubs for the rest. It cannot run programs yet.
-
-The commands below use the Python interpreter.
+- `compiler/src/` plus `vm/`, `cli/`, and `fmt/` are the Rust toolchain. It
+  parses, type-checks, runs, formats, and builds the current subset.
+- `compiler/*.py` is the Python Stage 0 reference. It runs the same examples
+  and is used to compare behavior and output.
 
 ## Quickstart
-
-You need Python 3.11 or newer.
 
 ```bash
 git clone https://github.com/rsyyd/LPLang.git
 cd LPLang
 
+# Rust toolchain (stable)
+cargo build --release
+./target/release/lp run examples/hello.lp
+./target/release/lp check examples/01_basics.lp
+
+# Python reference implementation (needs Python 3.11+)
 python3 tools/lp run examples/hello.lp
 python3 tools/lp check examples/01_basics.lp
 python3 -m unittest discover -s tests
