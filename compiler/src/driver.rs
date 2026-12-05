@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use crate::{diagnostics::DiagnosticBag, hir::Target, lexer::Lexer, versioning::VersionInfo};
+use crate::{
+    diagnostics::DiagnosticBag, hir::Target, lexer::Lexer, parser::Parser, versioning::VersionInfo,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct CompileOptions {
@@ -35,56 +37,31 @@ impl CompilerDriver {
         let mut lexer = Lexer::new(source, filename);
         let tokens = lexer.tokenize();
 
-        // TODO: parser
-        // let mut parser = Parser::new(tokens, filename);
-        // let ast = parser.parse();
+        let mut parser = Parser::new(tokens, filename, source);
+        let ast = parser.parse();
+        let mut parse_diagnostics = parser.take_diagnostics();
 
-        // if self.diagnostics.has_errors() {
-        //     self.diagnostics.emit();
-        //     return Err(anyhow::anyhow!("Parse errors"));
-        // }
+        if parse_diagnostics.has_errors() {
+            parse_diagnostics.add_source(filename, source.to_string());
+            parse_diagnostics.emit();
+            return Err(anyhow::anyhow!("Parse errors"));
+        }
 
-        // let mut resolver = Resolver::new();
-        // let resolved = resolver.resolve(ast)?;
-
-        // if self.diagnostics.has_errors() {
-        //     self.diagnostics.emit();
-        //     return Err(anyhow::anyhow!("Resolution errors"));
-        // }
-
-        // let mut typechecker = TypeChecker::new();
-        // let hir = typechecker.check(resolved)?;
-
-        // if self.diagnostics.has_errors() {
-        //     self.diagnostics.emit();
-        //     return Err(anyhow::anyhow!("Type errors"));
-        // }
+        // TODO: resolver, type checker, and codegen.
 
         if self.opts.emit_hir {
             println!("HIR not yet implemented");
         }
 
         if self.opts.check_only {
-            println!("OK: {} (lexed {} tokens)", filename, tokens.len());
+            println!("OK: {} (parsed {} items)", filename, ast.len());
             return Ok(());
         }
 
-        match self.opts.target {
-            Target::Bytecode => {
-                println!("Bytecode: not yet implemented");
-            }
-            Target::Wasm => {
-                println!("WASM: not yet implemented");
-            }
-            Target::Js => {
-                println!("JS: not yet implemented");
-            }
-            Target::Native => {
-                println!("Native object: not yet implemented");
-            }
-        }
-
-        Ok(())
+        Err(anyhow::anyhow!(
+            "{:?} code generation is not implemented yet",
+            self.opts.target
+        ))
     }
 
     pub fn version_info() -> VersionInfo {

@@ -2,6 +2,18 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Rust parser enabled; `lp check` now parses items and reports syntax errors
+- Top-level scripts are wrapped into a synthetic `__top_level` function
+- Parser tests for hello world, top-level scripts, and malformed input
+- Lexer tokens for `var`, `extern`, `static`, `&`, and `@`
+
+### Changed
+- Parser diagnostics use AST spans; assignment has an explicit `Expr::Assign`
+  node instead of an expression span hack
+
 ## [0.1.0-alpha.16] - 2026-12-05
 
 ### Fixed

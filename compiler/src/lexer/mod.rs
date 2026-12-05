@@ -9,6 +9,8 @@ pub enum Token {
     Fn,
     #[token("let")]
     Let,
+    #[token("var")]
+    Var,
     #[token("mut")]
     Mut,
     #[token("const")]
@@ -55,6 +57,10 @@ pub enum Token {
     Spawn,
     #[token("unsafe")]
     Unsafe,
+    #[token("extern")]
+    Extern,
+    #[token("static")]
+    Static,
     #[token("comptime")]
     Comptime,
     #[token("type")]
@@ -90,6 +96,8 @@ pub enum Token {
     GtEq,
     #[token("&&")]
     AndAnd,
+    #[token("&")]
+    And,
     #[token("||")]
     OrOr,
     #[token("!")]
@@ -126,6 +134,8 @@ pub enum Token {
     Pipe,
     #[token("?")]
     Question,
+    #[token("@")]
+    At,
 
     #[token("(")]
     LParen,
