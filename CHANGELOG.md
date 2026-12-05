@@ -2,6 +2,20 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.21] - 2026-12-05
+
+### Added
+- Real `lp fmt`: normalizes indentation by brace depth, trims trailing
+  whitespace, converts stale `#` comments to `//`, collapses blank-line runs,
+  and keeps comments attached to the code that follows them; `--check` exits
+  nonzero when a file needs formatting
+- Formatter tests for indentation, comment placement, strings with braces,
+  idempotency, and malformed input
+
+### Changed
+- Examples now end with a newline, which is what `lp fmt --check` flagged
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.21`
+
 ## [0.1.0-alpha.20] - 2026-12-05
 
 ### Added

@@ -107,7 +107,8 @@ supported yet.
 | Native C backend | Experimental, small subset |
 | Rust lexer, parser, AST, HIR | Present |
 | Rust resolver, bytecode VM | Stubs |
-| Formatter, LSP, package manager | Stubs |
+| Formatter (`lp fmt`) | Works, line-based |
+| LSP, package manager | Stubs |
 
 ## Goals
 
