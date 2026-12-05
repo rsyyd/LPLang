@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-alpha.20 (2026-12-05)
+
+- Real concurrency: `spawn` runs tasks on threads, `await` blocks on a
+  condvar, task errors propagate to the awaiting side.
+- Top-level statements run in the global environment, so spawned functions
+  can read script-level variables.
+- Runtime values moved to `Arc`/`Mutex`.
+- Version aligned at `0.1.0-alpha.20`.
+
 ## 0.1.0-alpha.19 (2026-12-05)
 
 - Rust type checker: `lp check` reports undefined variables and functions,

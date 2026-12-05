@@ -95,9 +95,9 @@ cargo build --release
 ```
 
 Limits of the Rust toolchain: `lp check` type-checks with the same rules as
-the Python checker, but the resolver and bytecode VM are still stubs. Spawned
-tasks run eagerly on the calling thread instead of concurrently, and method
-calls and closures are not supported yet.
+the Python checker, but the resolver and bytecode VM are still stubs.
+`spawn` runs each task on its own thread. Method calls and closures are not
+supported yet.
 
 | Part | State |
 |------|-------|
