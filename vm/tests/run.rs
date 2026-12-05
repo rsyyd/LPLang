@@ -58,6 +58,37 @@ fn spawned_tasks_share_the_global_environment() -> Result<()> {
 }
 
 #[test]
+fn closures_capture_lexical_scope() -> Result<()> {
+    let source = "var n = 10\n\
+                  let addn = |x| x + n\n\
+                  println(addn(1))\n\
+                  fn apply(f: int, v: int) -> int {\n    return f(v)\n}\n\
+                  println(apply(|x| x * 2, 21))\n\
+                  let blocky = |x| { return x + 1 }\n\
+                  println(blocky(41))\n\
+                  let constant = || 7\n\
+                  println(constant())\n";
+    let temp = std::env::temp_dir().join("lplang-closures.lp");
+    std::fs::write(&temp, source)?;
+    // Both runtimes must accept the same closure forms.
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
+fn unary_negation_does_not_exit_the_enclosing_function() -> Result<()> {
+    let source = "let a = -1\n\
+                  assert(a == -1, \"negation must not end the function\")\n\
+                  println(a + 2)\n\
+                  let b = 3\n\
+                  println(b - -1)\n";
+    let temp = std::env::temp_dir().join("lplang-negation.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
 fn integer_overflow_is_an_error_not_a_wrap_or_panic() {
     let temp = std::env::temp_dir().join("lplang-overflow.lp");
     std::fs::write(&temp, "let x = 9223372036854775807\nprintln(x + 1)\n").unwrap();

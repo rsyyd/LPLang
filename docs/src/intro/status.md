@@ -28,6 +28,7 @@ parses and runs the same files.
 - `for ... in`, ranges, and `while`
 - `Result`, `Option`, and the `?` operator
 - `async`, `await`, and `spawn`, backed by threads
+- closures with lexical capture (`|x| expr`, `|| expr`)
 - imports from the same directory and from `std/`
 
 ## Not implemented
@@ -44,9 +45,9 @@ kept as design targets and are not expected to pass `lp check`.
 ## Rust runtime limits
 
 The Rust runtime mirrors the Python Stage 0 runtime. `spawn` runs each task
-on its own thread and `await` blocks until it finishes. Method calls and
-closures are not supported yet and are reported as compile errors instead of
-failing silently.
+on its own thread and `await` blocks until it finishes. Method calls are not
+supported yet and are reported as compile errors instead of failing silently.
+Closures run as first-class functions with lexical capture.
 
 ## Native backend
 
@@ -59,5 +60,5 @@ miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.26`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.27`. The
 version is pre-release and changes without notice.

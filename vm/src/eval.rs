@@ -864,6 +864,19 @@ impl Interpreter {
                 }
                 self.call_value(&function, values)
             }
+            Expr::Closure { params, body, .. } => {
+                let param_names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
+                let body_stmts: Vec<Stmt> = match body.as_ref() {
+                    Expr::Block(block) => block.stmts.clone(),
+                    other => vec![Stmt::Expr(Expr::Return(Some(Box::new(other.clone()))))],
+                };
+                Ok(Value::Fn(Arc::new(LpFn {
+                    name: "<closure>".to_string(),
+                    params: param_names,
+                    body: body_stmts,
+                    env: env.clone(),
+                })))
+            }
             Expr::MethodCall(_, _, _) => Err(VmError::Runtime(
                 "method calls are not supported by the Rust runtime yet".into(),
             )),
@@ -1024,7 +1037,7 @@ impl Interpreter {
         Ok(Value::Handle(handle))
     }
 
-    fn call_function(&mut self, lp_fn: &Arc<LpFn>, args: Vec<Value>) -> EvalResult {
+    pub(crate) fn call_function(&mut self, lp_fn: &Arc<LpFn>, args: Vec<Value>) -> EvalResult {
         if self.depth >= MAX_CALL_DEPTH {
             return Err(VmError::Runtime("maximum recursion depth exceeded".into()));
         }

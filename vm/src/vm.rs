@@ -55,7 +55,7 @@ impl Vm {
             Const::Float(f) => Value::Float(*f),
             Const::Str(text) => Value::Str(text.clone()),
             Const::Bool(b) => Value::Bool(*b),
-            Const::Unit | Const::Pattern(_) => Value::Unit,
+            Const::Unit | Const::Pattern(_) | Const::Closure { .. } => Value::Unit,
         }
     }
 
@@ -64,12 +64,6 @@ impl Vm {
             Const::Str(text) => text,
             _ => panic!("constant {} is not a name", index),
         }
-    }
-
-    fn pop(stack: &mut Vec<Value>) -> EvalResult {
-        stack
-            .pop()
-            .ok_or_else(|| VmError::Runtime("stack underflow in the bytecode VM".into()))
     }
 
     fn run_fn(&self, fn_index: usize, args: Vec<Value>, depth: usize) -> EvalResult {
@@ -169,11 +163,9 @@ impl Vm {
                     })?;
                     stack.push(match op {
                         lplang_compiler::ast::UnOp::Neg => match operand {
-                            Value::Int(n) => {
-                                return n.checked_neg().map(Value::Int).ok_or_else(|| {
-                                    VmError::Runtime("integer overflow in negation".into())
-                                });
-                            }
+                            Value::Int(n) => n.checked_neg().map(Value::Int).ok_or_else(|| {
+                                VmError::Runtime("integer overflow in negation".into())
+                            })?,
                             Value::Float(f) => Value::Float(-f),
                             other => {
                                 return Err(VmError::Runtime(format!(
@@ -234,6 +226,59 @@ impl Vm {
                     }
                     args.reverse();
                     let result = self.run_fn(*fn_index as usize, args, depth + 1)?;
+                    stack.push(result);
+                }
+                Op::MakeClosure(index) => {
+                    let (params, body, is_block) = match &self.code.constants[*index as usize] {
+                        Const::Closure {
+                            params,
+                            body,
+                            is_block,
+                        } => (params.clone(), body.clone(), *is_block),
+                        _ => panic!("MakeClosure operand must be a closure constant"),
+                    };
+                    let body_stmts: Vec<lplang_compiler::ast::Stmt> = if is_block {
+                        match body.as_ref() {
+                            lplang_compiler::ast::Expr::Block(block) => block.stmts.clone(),
+                            other => vec![lplang_compiler::ast::Stmt::Expr(other.clone())],
+                        }
+                    } else {
+                        vec![lplang_compiler::ast::Stmt::Expr(
+                            lplang_compiler::ast::Expr::Return(Some(Box::new((*body).clone()))),
+                        )]
+                    };
+                    stack.push(Value::Fn(Arc::new(eval::LpFn {
+                        name: "<closure>".to_string(),
+                        params: (*params).clone(),
+                        body: body_stmts,
+                        env: env.clone(),
+                    })));
+                }
+                Op::CallValue(argc) => {
+                    // The callee is pushed after its arguments, so it is on top.
+                    let callee = stack.pop().expect("stack underflow");
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    let result = match callee {
+                        Value::Fn(lp_fn) => eval::Interpreter::new().call_function(&lp_fn, args)?,
+                        Value::Builtin(name) => dispatch_builtin(name, args)?,
+                        Value::Enum(instance) if instance.args.is_empty() => {
+                            Value::Enum(Arc::new(eval::EnumInst {
+                                type_name: instance.type_name.clone(),
+                                variant: instance.variant.clone(),
+                                args,
+                            }))
+                        }
+                        other => {
+                            return Err(VmError::Runtime(format!(
+                                "{} is not callable",
+                                eval::display(&other)
+                            )));
+                        }
+                    };
                     stack.push(result);
                 }
                 Op::CallBuiltin(name, argc) => {

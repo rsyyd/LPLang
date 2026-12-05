@@ -18,6 +18,11 @@ pub enum Const {
     Bool(bool),
     Unit,
     Pattern(Arc<Pattern>),
+    Closure {
+        params: Arc<Vec<String>>,
+        body: Arc<Expr>,
+        is_block: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +58,8 @@ pub enum Op {
     IterNext(u32),
     SpawnUser(u32, u8),
     SpawnBuiltin(u32, u8),
+    MakeClosure(u32),
+    CallValue(u8),
     Await,
     Ret,
 }
@@ -518,6 +525,16 @@ impl<'a> FnCompiler<'a> {
                     }
                 }
             }
+            Expr::Closure { params, body, .. } => {
+                let param_names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
+                let is_block = matches!(body.as_ref(), Expr::Block(_));
+                let c = self.push_const(Const::Closure {
+                    params: Arc::new(param_names),
+                    body: Arc::new(*body.clone()),
+                    is_block,
+                });
+                self.emit(Op::MakeClosure(c));
+            }
             Expr::Block(block) => {
                 self.compile_block(&block.stmts)?;
                 let unit = self.push_const(Const::Unit);
@@ -588,19 +605,18 @@ impl<'a> FnCompiler<'a> {
             return Ok(());
         }
 
-        let fn_idx = self
-            .code
-            .functions
-            .iter()
-            .position(|f| f.name == name)
-            .ok_or_else(|| CompileError {
-                message: format!("call to undefined function '{name}'"),
-            })?;
-        self.emit(if spawn {
-            Op::SpawnUser(fn_idx as u32, argc)
-        } else {
-            Op::CallUser(fn_idx as u32, argc)
-        });
+        if let Some(fn_idx) = self.code.functions.iter().position(|f| f.name == name) {
+            self.emit(if spawn {
+                Op::SpawnUser(fn_idx as u32, argc)
+            } else {
+                Op::CallUser(fn_idx as u32, argc)
+            });
+            return Ok(());
+        }
+
+        // The callee may be a closure stored in a variable.
+        self.emit(Op::Load(name_c));
+        self.emit(Op::CallValue(argc));
         Ok(())
     }
 }
