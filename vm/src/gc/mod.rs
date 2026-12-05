@@ -1,3 +1,6 @@
+// The GC scaffold manipulates raw pointers; keep it isolated here.
+#![allow(unsafe_code)]
+
 use std::cell::UnsafeCell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! LPLang Compiler — Frontend + Codegen Backends
 //!
 //! Pipeline: Source → Lexer → Parser → AST → Resolver → HIR → Typecheck → MIR → Codegen

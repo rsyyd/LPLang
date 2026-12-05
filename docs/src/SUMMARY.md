@@ -29,6 +29,7 @@
 - [Type System](reference/type-system.md)
 - [Memory Model](reference/memory.md)
 - [Concurrency](reference/concurrency.md)
+- [Security](reference/security.md)
 - [Metaprogramming](reference/metaprogramming.md)
 - [FFI](reference/ffi.md)
 

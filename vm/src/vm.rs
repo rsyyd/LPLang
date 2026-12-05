@@ -66,6 +66,12 @@ impl Vm {
         }
     }
 
+    fn pop(stack: &mut Vec<Value>) -> EvalResult {
+        stack
+            .pop()
+            .ok_or_else(|| VmError::Runtime("stack underflow in the bytecode VM".into()))
+    }
+
     fn run_fn(&self, fn_index: usize, args: Vec<Value>, depth: usize) -> EvalResult {
         let function = &self.code.functions[fn_index];
         if args.len() != function.params.len() {
@@ -90,7 +96,7 @@ impl Vm {
 
         let mut stack: Vec<Value> = Vec::new();
         let mut ip = function.start as usize;
-        let mut env = env;
+        let env = env;
 
         if depth > MAX_FRAMES {
             return Err(VmError::Runtime("maximum recursion depth exceeded".into()));
@@ -113,34 +119,55 @@ impl Vm {
                     }
                 }
                 Op::Store(name) => {
-                    let value = stack.pop().expect("stack underflow");
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     let name = self.name_of(*name);
                     env_define(&env, name, value);
                 }
                 Op::StoreAssign(name) => {
-                    let value = stack.pop().expect("stack underflow");
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     let name = self.name_of(*name);
                     env_assign(&env, name, value)?;
                 }
                 Op::Pop => {
-                    stack.pop().expect("stack underflow");
+                    stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                 }
                 Op::Dup => {
-                    let top = stack.last().expect("stack underflow").clone();
+                    let top = stack
+                        .last()
+                        .ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?
+                        .clone();
                     stack.push(top);
                 }
                 Op::PopUnder => {
-                    let top = stack.pop().expect("stack underflow");
-                    stack.pop().expect("stack underflow");
+                    let top = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(top);
                 }
                 Op::Bin(op) => {
-                    let right = stack.pop().expect("stack underflow");
-                    let left = stack.pop().expect("stack underflow");
+                    let right = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    let left = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(apply_binary(*op, left, right)?);
                 }
                 Op::Unary(op) => {
-                    let operand = stack.pop().expect("stack underflow");
+                    let operand = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(match op {
                         lplang_compiler::ast::UnOp::Neg => match operand {
                             Value::Int(n) => Value::Int(-n),
@@ -169,7 +196,10 @@ impl Vm {
                     });
                 }
                 Op::Jump(target) => ip = *target as usize,
-                Op::JumpIfFalse(target) => match stack.pop().expect("stack underflow") {
+                Op::JumpIfFalse(target) => match stack
+                    .pop()
+                    .ok_or_else(|| VmError::Runtime("stack underflow in the bytecode VM".into()))?
+                {
                     Value::Bool(false) => ip = *target as usize,
                     Value::Bool(true) => {}
                     other => {
@@ -179,7 +209,10 @@ impl Vm {
                         )));
                     }
                 },
-                Op::JumpIfTrue(target) => match stack.pop().expect("stack underflow") {
+                Op::JumpIfTrue(target) => match stack
+                    .pop()
+                    .ok_or_else(|| VmError::Runtime("stack underflow in the bytecode VM".into()))?
+                {
                     Value::Bool(true) => ip = *target as usize,
                     Value::Bool(false) => {}
                     other => {
@@ -192,7 +225,9 @@ impl Vm {
                 Op::CallUser(fn_index, argc) => {
                     let mut args = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        args.push(stack.pop().expect("stack underflow"));
+                        args.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     args.reverse();
                     let result = self.run_fn(*fn_index as usize, args, depth + 1)?;
@@ -201,7 +236,9 @@ impl Vm {
                 Op::CallBuiltin(name, argc) => {
                     let mut args = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        args.push(stack.pop().expect("stack underflow"));
+                        args.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     args.reverse();
                     stack.push(dispatch_builtin(self.name_of(*name), args)?);
@@ -209,7 +246,9 @@ impl Vm {
                 Op::MakeEnum(type_name, variant, argc) => {
                     let mut values = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        values.push(stack.pop().expect("stack underflow"));
+                        values.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     values.reverse();
                     stack.push(Value::Enum(Arc::new(eval::EnumInst {
@@ -228,7 +267,9 @@ impl Vm {
                 Op::MakeStruct(type_name, field_names, argc) => {
                     let mut values = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        values.push(stack.pop().expect("stack underflow"));
+                        values.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     values.reverse();
                     let fields = field_names
@@ -242,25 +283,39 @@ impl Vm {
                     }))));
                 }
                 Op::GetField(name) => {
-                    let object = stack.pop().expect("stack underflow");
+                    let object = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(field_get(&object, self.name_of(*name))?);
                 }
                 Op::GetIndex => {
-                    let index = stack.pop().expect("stack underflow");
-                    let base = stack.pop().expect("stack underflow");
+                    let index = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    let base = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(index_get(&base, &index)?);
                 }
                 Op::SetIndex => {
-                    let value = stack.pop().expect("stack underflow");
-                    let index = stack.pop().expect("stack underflow");
-                    let base = stack.pop().expect("stack underflow");
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    let index = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    let base = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     index_set(&base, &index, value)?;
                     stack.push(Value::Unit);
                 }
                 Op::MakeList(count) => {
                     let mut items = Vec::with_capacity(*count as usize);
                     for _ in 0..*count {
-                        items.push(stack.pop().expect("stack underflow"));
+                        items.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     items.reverse();
                     stack.push(Value::List(Arc::new(Mutex::new(items))));
@@ -268,13 +323,17 @@ impl Vm {
                 Op::MakeTuple(count) => {
                     let mut items = Vec::with_capacity(*count as usize);
                     for _ in 0..*count {
-                        items.push(stack.pop().expect("stack underflow"));
+                        items.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     items.reverse();
                     stack.push(Value::Tuple(items));
                 }
                 Op::Try(fail_ip) => {
-                    let operand = stack.pop().expect("stack underflow");
+                    let operand = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     match &operand {
                         Value::Enum(instance)
                             if instance.variant == "Ok" || instance.variant == "Some" =>
@@ -302,7 +361,9 @@ impl Vm {
                     }
                 }
                 Op::Match(pattern_index) => {
-                    let scrutinee = stack.pop().expect("stack underflow");
+                    let scrutinee = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     let pattern = match &self.code.constants[*pattern_index as usize] {
                         Const::Pattern(pattern) => pattern.clone(),
                         _ => panic!("Match operand must be a pattern constant"),
@@ -326,19 +387,27 @@ impl Vm {
                     }
                 }
                 Op::MakeRange => {
-                    let end = stack.pop().expect("stack underflow");
-                    let start = stack.pop().expect("stack underflow");
+                    let end = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    let start = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     match (start, end) {
                         (Value::Int(a), Value::Int(b)) => stack.push(Value::Range(a, b)),
                         _ => return Err(VmError::Runtime("range bounds must be ints".into())),
                     }
                 }
                 Op::IterNew => {
-                    let iterable = stack.pop().expect("stack underflow");
+                    let iterable = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     stack.push(make_iter(&iterable)?);
                 }
                 Op::IterNext(done_ip) => {
-                    let iterator = stack.pop().expect("stack underflow");
+                    let iterator = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     let next = match &iterator {
                         Value::Iter(state) => state.lock().expect("value lock").next(),
                         _ => {
@@ -358,7 +427,9 @@ impl Vm {
                 Op::SpawnUser(fn_index, argc) => {
                     let mut args = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        args.push(stack.pop().expect("stack underflow"));
+                        args.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     args.reverse();
                     stack.push(self.spawn_user(*fn_index as usize, args)?);
@@ -366,7 +437,9 @@ impl Vm {
                 Op::SpawnBuiltin(name, argc) => {
                     let mut args = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
-                        args.push(stack.pop().expect("stack underflow"));
+                        args.push(stack.pop().ok_or_else(|| {
+                            VmError::Runtime("stack underflow in the bytecode VM".into())
+                        })?);
                     }
                     args.reverse();
                     let name = self.name_of(*name).to_string();
@@ -379,14 +452,18 @@ impl Vm {
                     stack.push(Value::Handle(handle));
                 }
                 Op::Await => {
-                    let value = stack.pop().expect("stack underflow");
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     match value {
                         Value::Handle(handle) => stack.push(handle.wait()?),
                         other => stack.push(other),
                     }
                 }
                 Op::Ret => {
-                    let value = stack.pop().expect("stack underflow");
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
                     return Ok(value);
                 }
             }
@@ -409,7 +486,15 @@ impl Vm {
         let globals = self.globals.clone();
         std::thread::spawn(move || {
             let task = Vm { code, globals };
-            let outcome = task.run_fn(fn_index, args, 0);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                task.run_fn(fn_index, args, 0)
+            }))
+            .unwrap_or_else(|payload| {
+                Err(VmError::Runtime(format!(
+                    "task panicked: {}",
+                    eval::panic_message(payload)
+                )))
+            });
             thread_handle.finish(outcome);
         });
         Ok(Value::Handle(handle))
