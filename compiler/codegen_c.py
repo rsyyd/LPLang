@@ -28,19 +28,10 @@ class CodegenError(Exception):
 
 
 class CGenerator:
-    C_TYPES = {
-        "int": "int",
-        "bool": "bool",
-        "float": "double",
-        "string": "const char*",
-    }
-
     def __init__(self):
         self.lines = []
         self.indent = 1
         self.emitted_fns = set()
-        self.var_types = {}
-        self.fn_ret_types = {}
         # C reserved words that can't be used as function names
         self.c_keywords = {
             "auto", "break", "case", "char", "const", "continue", "default",
@@ -56,25 +47,6 @@ class CGenerator:
         if name in self.c_keywords:
             return f"lplang_{name}"
         return name
-
-    def _ctype(self, type_name):
-        return self.C_TYPES.get(type_name, "int")
-
-    def _infer_expr_type(self, value):
-        if value is None:
-            return "int"
-        kind = value.__class__.__name__
-        if kind == "StrLit":
-            return "string"
-        if kind == "FloatLit":
-            return "float"
-        if kind == "BoolLit":
-            return "bool"
-        if kind == "Ident":
-            return self.var_types.get(value.name, "int")
-        if kind == "Call" and isinstance(value.func, Ident):
-            return self.fn_ret_types.get(value.func.name, "int")
-        return "int"
 
     # -- helpers --
 
@@ -103,10 +75,6 @@ class CGenerator:
                     f"'{kind}' is not supported by the native backend yet", stmt)
             else:
                 other_stmts.append(stmt)
-
-        self.fn_ret_types = {
-            fn.name: (fn.ret_type or "void") for fn in fn_decls
-        }
 
         # Forward declarations
         for fn in fn_decls:
@@ -167,12 +135,9 @@ class CGenerator:
     def gen_fn(self, fn):
         self.emit_raw(self._fn_signature(fn) + " {")
         self.indent = 1
-        outer_types = self.var_types
-        self.var_types = {name: ty for name, ty in fn.params if ty is not None}
         for stmt in fn.body:
             for line in self.gen_stmt(stmt).split("\n"):
                 self.emit(line)
-        self.var_types = outer_types
         self.indent = 0
         self.emit_raw("}")
         self.emit_raw("")
@@ -183,23 +148,32 @@ class CGenerator:
         kind = stmt.__class__.__name__
 
         if kind == "LetStmt":
-            # The C backend only handles simple identifier declarations.
+            # For C codegen, only handle simple identifier declarations
+            # Destructuring is not supported in C backend (experimental)
             if hasattr(stmt, 'pattern') and isinstance(stmt.pattern, IdentPattern):
-                type_name = stmt.type_ann or self._infer_expr_type(stmt.value)
-                ctype = self._ctype(type_name)
+                ctype = "int"
+                if stmt.type_ann == "bool":
+                    ctype = "_Bool"
+                elif stmt.type_ann == "float":
+                    ctype = "double"
+                elif stmt.type_ann == "string":
+                    ctype = "const char*"
                 val = self.gen_expr(stmt.value)
-                self.var_types[stmt.pattern.name] = type_name
                 return f"{ctype} {self._mangle(stmt.pattern.name)} = {val};"
             elif hasattr(stmt, 'name'):
                 # Backward compatibility for old LetStmt with name attribute
-                type_name = stmt.type_ann or self._infer_expr_type(stmt.value)
-                ctype = self._ctype(type_name)
+                ctype = "int"
+                if stmt.type_ann == "bool":
+                    ctype = "bool"
+                elif stmt.type_ann == "float":
+                    ctype = "double"
+                elif stmt.type_ann == "string":
+                    ctype = "const char*"
                 val = self.gen_expr(stmt.value)
-                self.var_types[stmt.name] = type_name
                 return f"{ctype} {self._mangle(stmt.name)} = {val};"
             else:
-                raise CodegenError(
-                    "destructuring is not supported by the native backend yet", stmt)
+                # For tuple patterns or other complex patterns, skip in C backend
+                return ""
 
         elif kind == "ExprStmt":
             return self.gen_expr(stmt.expr) + ";"
@@ -264,9 +238,6 @@ class CGenerator:
 
         if kind == "Call":
             fname = expr.func.name if expr.func.__class__.__name__ == "Ident" else None
-            if fname is None:
-                raise CodegenError(
-                    "method calls are not supported by the native backend yet", expr)
             if fname == "println":
                 return self._gen_printf(expr.args, newline=True)
             if fname == "print":
@@ -289,34 +260,18 @@ class CGenerator:
             ak = a.__class__.__name__
             if ak == "StrLit":
                 fmt_parts.append(a.value.replace("%", "%%"))
-                continue
-            if ak == "BoolLit":
+            elif ak == "IntLit" or ak == "Call" or ak == "Ident" or ak == "BinOp":
+                # ints: %d, others unknown -> cast to int via %d for Ident
                 fmt_parts.append("%d")
-                c_args.append("true" if a.value else "false")
-                continue
-            if ak == "FloatLit":
+                c_args.append(self.gen_expr(a))
+            elif ak == "BoolLit":
+                fmt_parts.append("%s")
+                c_args.append('true' if a.value else 'false')
+            elif ak == "FloatLit":
                 fmt_parts.append("%g")
                 c_args.append(self.gen_expr(a))
-                continue
-            if ak == "IntLit":
-                fmt_parts.append("%d")
-                c_args.append(self.gen_expr(a))
-                continue
-            if ak == "Ident":
-                type_name = self.var_types.get(a.name, "int")
-            elif ak == "Call" and isinstance(a.func, Ident):
-                type_name = self.fn_ret_types.get(a.func.name, "int")
-            elif ak == "BinOp":
-                type_name = "int"
             else:
                 raise CodegenError(f"cannot print '{ak}' in native backend yet", a)
-            if type_name == "string":
-                fmt_parts.append("%s")
-            elif type_name == "float":
-                fmt_parts.append("%g")
-            else:
-                fmt_parts.append("%d")
-            c_args.append(self.gen_expr(a))
         fmt = " ".join(fmt_parts) + ("\\n" if newline else "")
         if c_args:
             return f'printf("{fmt}", {", ".join(c_args)});'

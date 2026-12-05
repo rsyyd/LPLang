@@ -1,17 +1,18 @@
-// LPLang: async tasks running on threads
+# LPLang — Async Demo
 
-async fn task(id: int, delay_ms: int) {
-    println("Task", id, "starting")
-    sleep(delay_ms)
-    println("Task", id, "done")
+use std::time::{sleep, Duration}
+
+async fn task(id: u32, delay_ms: u64) {
+    print("Task {id} starting")
+    sleep(Duration::from_millis(delay_ms)).await
+    print("Task {id} done")
 }
 
-let t1 = spawn task(1, 100)
-let t2 = spawn task(2, 200)
-let t3 = spawn task(3, 50)
-
-await t1
-await t2
-await t3
-
-println("All tasks complete")
+async fn main() {
+    nursery! {
+        spawn task(1, 100);
+        spawn task(2, 200);
+        spawn task(3, 50);
+    }
+    print("All tasks complete")
+}
