@@ -30,10 +30,11 @@ python3 tools/lp check examples/01_basics.lp
 python3 -m unittest discover -s tests
 ```
 
-`lp build` compiles a small subset to C. It needs gcc or clang:
+`lp build` compiles a small subset to a native binary through C. It needs
+`cc`, `gcc`, or `clang` on `PATH`:
 
 ```bash
-python3 tools/lp build examples/07_native.lp
+lp build examples/07_native.lp
 ./07_native
 ```
 
@@ -104,7 +105,7 @@ supported yet.
 | Python Stage 0 interpreter | Works for the examples |
 | Rust Stage 0 interpreter | Runs the examples |
 | Rust type checker | Minimal, mirrors the Python checker |
-| Native C backend | Experimental, small subset |
+| Native backend (`lp build`) | Rust, small subset |
 | Rust lexer, parser, AST, HIR | Present |
 | Rust resolver, bytecode VM | Stubs |
 | Formatter (`lp fmt`) | Works, line-based |

@@ -1,3 +1,4 @@
+use anyhow::Context;
 use clap::{Parser, Subcommand};
 use lplang_compiler::hir::Target;
 use lplang_compiler::{CompileOptions, CompilerDriver};
@@ -24,8 +25,10 @@ enum Commands {
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Build a project
+    /// Build a file to a native binary
     Build {
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
         #[arg(short, long, value_name = "TARGET")]
         target: Option<String>,
         #[arg(short, long)]
@@ -92,21 +95,45 @@ fn main() -> anyhow::Result<()> {
         Commands::Run { file, args: _ } => {
             lplang_vm::run_path(&file)?;
         }
-        Commands::Build { target, release: _ } => {
-            let target = target
-                .map(|t| match t.as_str() {
-                    "wasm" => Target::Wasm,
-                    "js" => Target::Js,
-                    "native" => Target::Native,
-                    _ => Target::Bytecode,
-                })
-                .unwrap_or(Target::Bytecode);
+        Commands::Build {
+            file,
+            target,
+            release: _,
+        } => {
+            let requested = target.as_deref().unwrap_or("native");
+            if requested != "native" {
+                anyhow::bail!(
+                    "target '{requested}' is not implemented; 'native' is the only backend"
+                );
+            }
+            let modules = lplang_compiler::loader::load_programs(&file)?;
+            if modules.len() > 1 {
+                anyhow::bail!("imports are not supported by the native backend yet");
+            }
+            let c_code = lplang_compiler::codegen::native::generate(&modules[0].items)
+                .map_err(|err| anyhow::anyhow!(err.to_string()))?;
 
-            let mut driver = CompilerDriver::new(CompileOptions {
-                target,
-                ..Default::default()
-            });
-            driver.compile_file(&PathBuf::from("."))?;
+            let stem = file
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .context("output file name has no stem")?
+                .to_string();
+            let c_path = PathBuf::from(format!("{stem}.c"));
+            std::fs::write(&c_path, &c_code)?;
+
+            let cc = ["cc", "gcc", "clang"]
+                .iter()
+                .find(|c| which(*c))
+                .copied()
+                .context("no C compiler found (tried cc, gcc, clang)")?;
+            let status = std::process::Command::new(cc)
+                .args(["-O2", "-o", &stem, &c_path.display().to_string()])
+                .status()
+                .context("failed to run the C compiler")?;
+            if !status.success() {
+                anyhow::bail!("C compilation failed");
+            }
+            println!("Built native binary: {stem}");
         }
         Commands::Fmt { path, check } => {
             let path = path.unwrap_or_else(|| PathBuf::from("."));
@@ -139,4 +166,10 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn which(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
+        .unwrap_or(false)
 }
