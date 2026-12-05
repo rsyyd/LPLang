@@ -1,11 +1,8 @@
 use crate::{
     ast::{self, AstNode, Expr, Item, Pattern, Stmt, Type, Visibility},
-    diagnostics::{DiagnosticBag, Span},
+    diagnostics::{DiagnosticBag, Span as DiagSpan},
     lexer::{SpannedToken, Token},
 };
-use ariadne::Label;
-use anyhow::Result;
-use std::collections::HashMap;
 
 pub struct Parser {
     tokens: Vec<SpannedToken>,
@@ -28,14 +25,70 @@ impl Parser {
 
     pub fn parse(&mut self) -> Vec<AstNode<Item>> {
         let mut items = Vec::new();
+        let mut script = Vec::new();
+
         while !self.is_at_end() {
-            if let Some(item) = self.parse_item() {
-                items.push(item);
+            if self.is_item_start() {
+                if let Some(item) = self.parse_item() {
+                    items.push(item);
+                } else {
+                    self.advance();
+                }
             } else {
-                self.advance();
+                let before = self.pos;
+                if let Some(stmt) = self.parse_stmt() {
+                    script.push(stmt);
+                } else if self.pos == before {
+                    self.advance();
+                }
             }
         }
+
+        if !script.is_empty() {
+            let span = script
+                .first()
+                .expect("script is not empty")
+                .span
+                .merge(script.last().expect("script is not empty").span);
+            let body = ast::BlockExpr {
+                stmts: script.into_iter().map(|node| node.node).collect(),
+            };
+            items.push(AstNode::new(
+                Item::Fn(ast::FnItem {
+                    name: "__top_level".to_string(),
+                    sig: ast::FnSig {
+                        params: Vec::new(),
+                        ret_ty: None,
+                    },
+                    body,
+                    is_async: false,
+                    is_comptime: false,
+                    visibility: Visibility::Private,
+                }),
+                span,
+            ));
+        }
+
         items
+    }
+
+    fn is_item_start(&self) -> bool {
+        matches!(
+            self.current_token(),
+            Token::Fn
+                | Token::Struct
+                | Token::Enum
+                | Token::Trait
+                | Token::Impl
+                | Token::Const
+                | Token::Type
+                | Token::Use
+                | Token::Mod
+                | Token::Extern
+                | Token::Comptime
+                | Token::Pub
+                | Token::Async
+        )
     }
 
     pub fn take_diagnostics(self) -> DiagnosticBag {
@@ -50,19 +103,35 @@ impl Parser {
         &self.tokens[self.pos].token
     }
 
-    fn current_span(&self) -> Span {
-        self.tokens[self.pos].span
+    fn current_span(&self) -> ast::Span {
+        let range = self.tokens[self.pos].span.clone();
+        ast::Span::new(range.start, range.end)
+    }
+
+    fn diag_span(span: ast::Span) -> DiagSpan {
+        // A parser owns one file, and DiagnosticBag assigns id 1 to the first source.
+        DiagSpan {
+            start: span.start,
+            end: span.end,
+            file_id: 1,
+        }
+    }
+
+    fn error_at(&mut self, message: impl Into<String>, span: ast::Span) {
+        self.diagnostics.error(message, Self::diag_span(span));
     }
 
     fn advance(&mut self) -> &Token {
+        let index = self.pos;
         if !self.is_at_end() {
             self.pos += 1;
         }
-        &self.tokens[self.pos - 1].token
+        &self.tokens[index].token
     }
 
     fn check(&self, token: &Token) -> bool {
-        !self.is_at_end() && std::mem::discriminant(self.current_token()) == std::mem::discriminant(token)
+        !self.is_at_end()
+            && std::mem::discriminant(self.current_token()) == std::mem::discriminant(token)
     }
 
     fn match_token(&mut self, token: &Token) -> bool {
@@ -74,14 +143,17 @@ impl Parser {
         }
     }
 
-    fn expect(&mut self, token: &Token, msg: &str) -> Result<()> {
+    fn expect(&mut self, token: &Token, msg: &str) -> Option<()> {
         if self.check(token) {
             self.advance();
-            Ok(())
+            Some(())
         } else {
             let span = self.current_span();
-            self.diagnostics.error(format!("Expected {}, found {:?}", msg, self.current_token()), span);
-            Err(anyhow::anyhow!("Parse error"))
+            self.error_at(
+                format!("Expected {}, found {:?}", msg, self.current_token()),
+                span,
+            );
+            None
         }
     }
 
@@ -112,7 +184,7 @@ impl Parser {
         } else if self.match_token(&Token::Comptime) {
             self.parse_comptime_block(visibility, start)
         } else {
-            self.diagnostics.error("Expected item", self.current_span());
+            self.error_at("Expected item", self.current_span());
             self.sync_to_next_item();
             return None;
         };
@@ -128,7 +200,7 @@ impl Parser {
         }
     }
 
-    fn parse_fn_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_fn_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         let sig = self.parse_fn_sig()?;
         let body = self.parse_block_expr()?;
@@ -172,7 +244,7 @@ impl Parser {
         Some(ast::FnParam { name, ty, mutable })
     }
 
-    fn parse_struct_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_struct_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         let generics = self.parse_generic_params().unwrap_or_default();
         self.expect(&Token::LBrace, "{")?;
@@ -194,10 +266,14 @@ impl Parser {
         let name = self.parse_ident()?;
         self.expect(&Token::Colon, ":")?;
         let ty = self.parse_type()?;
-        Some(ast::StructField { name, ty, visibility: Visibility::Private })
+        Some(ast::StructField {
+            name,
+            ty,
+            visibility: Visibility::Private,
+        })
     }
 
-    fn parse_enum_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_enum_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         let generics = self.parse_generic_params().unwrap_or_default();
         self.expect(&Token::LBrace, "{")?;
@@ -227,7 +303,7 @@ impl Parser {
         Some(ast::EnumVariant { name, ty })
     }
 
-    fn parse_trait_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_trait_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         let generics = self.parse_generic_params().unwrap_or_default();
         self.expect(&Token::LBrace, "{")?;
@@ -247,10 +323,13 @@ impl Parser {
     fn parse_trait_item_kind(&mut self) -> Option<ast::TraitItemKind> {
         if self.check(&Token::Fn) {
             self.advance();
-            let name = self.parse_ident()?;
+            let _name = self.parse_ident()?;
             let sig = self.parse_fn_sig()?;
             self.expect(&Token::Semi, ";")?;
-            Some(ast::TraitItemKind::Fn(ast::FnSig { params: sig.params, ret_ty: sig.ret_ty }))
+            Some(ast::TraitItemKind::Fn(ast::FnSig {
+                params: sig.params,
+                ret_ty: sig.ret_ty,
+            }))
         } else if self.match_token(&Token::Type) {
             let name = self.parse_ident()?;
             let ty = if self.match_token(&Token::Assign) {
@@ -273,7 +352,7 @@ impl Parser {
         }
     }
 
-    fn parse_impl_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_impl_item(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let generics = self.parse_generic_params().unwrap_or_default();
         let trait_ref = if self.check(&Token::Ident("".into())) && !self.check(&Token::For) {
             Some(self.parse_trait_ref()?)
@@ -329,28 +408,40 @@ impl Parser {
         }
     }
 
-    fn parse_const_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_const_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         self.expect(&Token::Colon, ":")?;
         let ty = self.parse_type()?;
         self.expect(&Token::Assign, "=")?;
         let value = self.parse_expr()?;
         self.expect(&Token::Semi, ";")?;
-        Some(Item::Const(ast::ConstItem { name, ty, value, visibility }))
+        Some(Item::Const(ast::ConstItem {
+            name,
+            ty,
+            value,
+            visibility,
+        }))
     }
 
-    fn parse_type_alias_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_type_alias_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         self.expect(&Token::Assign, "=")?;
         let ty = self.parse_type()?;
         self.expect(&Token::Semi, ";")?;
-        Some(Item::TypeAlias(ast::TypeAliasItem { name, ty, visibility }))
+        Some(Item::TypeAlias(ast::TypeAliasItem {
+            name,
+            ty,
+            visibility,
+        }))
     }
 
-    fn parse_use_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_use_item(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let tree = self.parse_use_tree()?;
         self.expect(&Token::Semi, ";")?;
-        Some(Item::Use(ast::UseItem::Simple { name: tree.to_string(), alias: None }))
+        Some(Item::Use(ast::UseItem::Simple {
+            name: tree.to_string(),
+            alias: None,
+        }))
     }
 
     fn parse_use_tree(&mut self) -> Option<String> {
@@ -363,7 +454,7 @@ impl Parser {
         }
     }
 
-    fn parse_mod_item(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_mod_item(&mut self, visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let name = self.parse_ident()?;
         self.expect(&Token::LBrace, "{")?;
         let mut items = Vec::new();
@@ -375,10 +466,14 @@ impl Parser {
             }
         }
         self.expect(&Token::RBrace, "}")?;
-        Some(Item::Mod(ast::ModItem { name, items, visibility }))
+        Some(Item::Mod(ast::ModItem {
+            name,
+            items: items.into_iter().map(|node| node.node).collect(),
+            visibility,
+        }))
     }
 
-    fn parse_extern_block(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_extern_block(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let abi = if self.check(&Token::String("".into())) {
             let s = self.parse_string_literal()?;
             s
@@ -411,7 +506,7 @@ impl Parser {
         }
     }
 
-    fn parse_comptime_block(&mut self, visibility: Visibility, start: Span) -> Option<Item> {
+    fn parse_comptime_block(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         self.expect(&Token::LBrace, "{")?;
         let mut items = Vec::new();
         while !self.check(&Token::RBrace) && !self.is_at_end() {
@@ -422,7 +517,9 @@ impl Parser {
             }
         }
         self.expect(&Token::RBrace, "}")?;
-        Some(Item::ComptimeBlock(ast::ComptimeBlock { items }))
+        Some(Item::ComptimeBlock(ast::ComptimeBlock {
+            items: items.into_iter().map(|node| node.node).collect(),
+        }))
     }
 
     fn parse_generic_params(&mut self) -> Option<Vec<ast::GenericParam>> {
@@ -535,7 +632,6 @@ impl Parser {
         let left = self.parse_or()?;
         if self.match_token(&Token::Assign) {
             let right = self.parse_assignment()?;
-            let span = left.span.merge(self.previous_span());
             Some(Expr::Assign(Box::new(left), Box::new(right)))
         } else {
             Some(left)
@@ -546,7 +642,6 @@ impl Parser {
         let mut left = self.parse_and()?;
         while self.match_token(&Token::OrOr) {
             let right = self.parse_and()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(ast::BinOp::Or, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -556,7 +651,6 @@ impl Parser {
         let mut left = self.parse_equality()?;
         while self.match_token(&Token::AndAnd) {
             let right = self.parse_equality()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(ast::BinOp::And, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -571,7 +665,6 @@ impl Parser {
                 ast::BinOp::Ne
             };
             let right = self.parse_comparison()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(op, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -592,7 +685,6 @@ impl Parser {
                 _ => unreachable!(),
             };
             let right = self.parse_addition()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(op, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -607,7 +699,6 @@ impl Parser {
                 ast::BinOp::Sub
             };
             let right = self.parse_multiplication()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(op, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -626,7 +717,6 @@ impl Parser {
                 _ => unreachable!(),
             };
             let right = self.parse_unary()?;
-            let span = left.span.merge(self.previous_span());
             left = Expr::Binary(op, Box::new(left), Box::new(right));
         }
         Some(left)
@@ -695,7 +785,7 @@ impl Parser {
 
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();
-            return Some(Expr::Literal(ast::Literal::Int(n)));
+            return Some(Expr::Literal(ast::Literal::Int(n as i64)));
         }
         if let Token::Float(n) = self.current_token().clone() {
             self.advance();
@@ -725,7 +815,7 @@ impl Parser {
         if self.match_token(&Token::LParen) {
             let expr = self.parse_expr()?;
             self.expect(&Token::RParen, ")")?;
-            return Some(Expr::Group(Box::new(expr)));
+            return Some(expr);
         }
         if self.match_token(&Token::LBrace) {
             let block = self.parse_block_expr()?;
@@ -747,25 +837,25 @@ impl Parser {
             return self.parse_loop_expr();
         }
         if self.match_token(&Token::Break) {
-            let value = if !self.check(&Token::Semi) {
+            let value = if !self.check(&Token::Semi) && !self.check(&Token::RBrace) {
                 Some(self.parse_expr()?)
             } else {
                 None
             };
-            self.expect(&Token::Semi, ";")?;
+            self.match_token(&Token::Semi);
             return Some(Expr::Break(value.map(Box::new)));
         }
         if self.match_token(&Token::Continue) {
-            self.expect(&Token::Semi, ";")?;
+            self.match_token(&Token::Semi);
             return Some(Expr::Continue);
         }
         if self.match_token(&Token::Return) {
-            let value = if !self.check(&Token::Semi) {
+            let value = if !self.check(&Token::Semi) && !self.check(&Token::RBrace) {
                 Some(self.parse_expr()?)
             } else {
                 None
             };
-            self.expect(&Token::Semi, ";")?;
+            self.match_token(&Token::Semi);
             return Some(Expr::Return(value.map(Box::new)));
         }
         if self.match_token(&Token::Async) {
@@ -787,7 +877,9 @@ impl Parser {
                 stmts.push(self.parse_stmt()?);
             }
             self.expect(&Token::RBrace, "}")?;
-            return Some(Expr::Nursery(stmts));
+            return Some(Expr::Nursery(
+                stmts.into_iter().map(|node| node.node).collect(),
+            ));
         }
         if self.match_token(&Token::Unsafe) {
             self.expect(&Token::LBrace, "{")?;
@@ -796,7 +888,9 @@ impl Parser {
                 stmts.push(self.parse_stmt()?);
             }
             self.expect(&Token::RBrace, "}")?;
-            return Some(Expr::UnsafeBlock(stmts));
+            return Some(Expr::UnsafeBlock(
+                stmts.into_iter().map(|node| node.node).collect(),
+            ));
         }
         if self.match_token(&Token::Comptime) {
             self.expect(&Token::LBrace, "{")?;
@@ -805,10 +899,12 @@ impl Parser {
                 stmts.push(self.parse_stmt()?);
             }
             self.expect(&Token::RBrace, "}")?;
-            return Some(Expr::ComptimeBlock(stmts));
+            return Some(Expr::ComptimeBlock(
+                stmts.into_iter().map(|node| node.node).collect(),
+            ));
         }
 
-        self.diagnostics.error("Expected expression", span);
+        self.error_at("Expected expression", span);
         None
     }
 
@@ -820,7 +916,11 @@ impl Parser {
         } else {
             None
         };
-        Some(Expr::If(Box::new(cond), Box::new(then_branch), else_branch.map(Box::new)))
+        Some(Expr::If(
+            Box::new(cond),
+            Box::new(then_branch),
+            else_branch.map(Box::new),
+        ))
     }
 
     fn parse_match_expr(&mut self) -> Option<Expr> {
@@ -843,14 +943,16 @@ impl Parser {
         self.expect(&Token::FatArrow, "=>")?;
         let body = self.parse_expr()?;
         self.expect(&Token::Comma, ",")?;
-        Some(ast::MatchArm { pattern, guard, body })
+        Some(ast::MatchArm {
+            pattern,
+            guard,
+            body,
+        })
     }
 
     fn parse_while_expr(&mut self) -> Option<Expr> {
         let cond = self.parse_expr()?;
-        self.expect(&Token::Do, "do")?;
         let body = self.parse_block_expr()?;
-        self.expect(&Token::End, "end")?;
         Some(Expr::While(Box::new(cond), Box::new(body)))
     }
 
@@ -858,15 +960,12 @@ impl Parser {
         let pattern = self.parse_pattern()?;
         self.expect(&Token::In, "in")?;
         let iter = self.parse_expr()?;
-        self.expect(&Token::Do, "do")?;
         let body = self.parse_block_expr()?;
-        self.expect(&Token::End, "end")?;
         Some(Expr::For(pattern, Box::new(iter), Box::new(body)))
     }
 
     fn parse_loop_expr(&mut self) -> Option<Expr> {
         let body = self.parse_block_expr()?;
-        self.expect(&Token::End, "end")?;
         Some(Expr::Loop(Box::new(body)))
     }
 
@@ -880,7 +979,10 @@ impl Parser {
             if self.check(&Token::At) {
                 self.advance();
                 let pattern = self.parse_pattern()?;
-                return Some(Pattern::Binding { name: ident, pattern: Box::new(pattern) });
+                return Some(Pattern::Binding {
+                    name: ident,
+                    pattern: Box::new(pattern),
+                });
             }
             if self.check(&Token::LParen) {
                 self.advance();
@@ -894,13 +996,19 @@ impl Parser {
                     }
                 }
                 self.expect(&Token::RParen, ")")?;
-                return Some(Pattern::Constructor { path: ident, args });
+                return Some(Pattern::Constructor {
+                    path: ast::TypePath {
+                        segments: vec![ident],
+                        args: Vec::new(),
+                    },
+                    args,
+                });
             }
             return Some(Pattern::Var(ident));
         }
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();
-            return Some(Pattern::Literal(ast::Literal::Int(n)));
+            return Some(Pattern::Literal(ast::Literal::Int(n as i64)));
         }
         if self.match_token(&Token::LParen) {
             let mut patterns = Vec::new();
@@ -928,7 +1036,7 @@ impl Parser {
             self.expect(&Token::RBracket, "]")?;
             return Some(Pattern::Array(patterns));
         }
-        self.diagnostics.error("Expected pattern", self.current_span());
+        self.error_at("Expected pattern", self.current_span());
         None
     }
 
@@ -943,14 +1051,17 @@ impl Parser {
             }
         }
         self.expect(&Token::RBrace, "}")?;
-        Some(ast::BlockExpr { stmts })
+        Some(ast::BlockExpr {
+            stmts: stmts.into_iter().map(|node| node.node).collect(),
+        })
     }
 
     fn parse_stmt(&mut self) -> Option<AstNode<Stmt>> {
         let start = self.current_span();
-        let stmt = if self.check(&Token::Let) {
+        let is_var = self.check(&Token::Var);
+        let stmt = if self.check(&Token::Let) || is_var {
             self.advance();
-            let mutable = self.match_token(&Token::Mut);
+            let mutable = is_var || self.match_token(&Token::Mut);
             let pattern = self.parse_pattern()?;
             let ty = if self.match_token(&Token::Colon) {
                 Some(self.parse_type()?)
@@ -959,14 +1070,19 @@ impl Parser {
             };
             self.expect(&Token::Assign, "=")?;
             let value = self.parse_expr()?;
-            self.expect(&Token::Semi, ";")?;
-            Stmt::Let { pattern, ty, value, mutable }
+            self.match_token(&Token::Semi);
+            Stmt::Let {
+                pattern,
+                ty,
+                value,
+                mutable,
+            }
         } else if self.check(&Token::Semi) {
             self.advance();
             Stmt::Empty
         } else {
             let expr = self.parse_expr()?;
-            self.expect(&Token::Semi, ";")?;
+            self.match_token(&Token::Semi);
             Stmt::Expr(expr)
         };
         Some(AstNode::new(stmt, start.merge(self.previous_span())))
@@ -977,7 +1093,7 @@ impl Parser {
             self.advance();
             Some(s)
         } else {
-            self.diagnostics.error("Expected identifier", self.current_span());
+            self.error_at("Expected identifier", self.current_span());
             None
         }
     }
@@ -1007,11 +1123,12 @@ impl Parser {
         }
     }
 
-    fn previous_span(&self) -> Span {
+    fn previous_span(&self) -> ast::Span {
         if self.pos > 0 {
-            self.tokens[self.pos - 1].span
+            let range = self.tokens[self.pos - 1].span.clone();
+            ast::Span::new(range.start, range.end)
         } else {
-            Span { start: 0, end: 0 }
+            ast::Span::new(0, 0)
         }
     }
 

@@ -84,24 +84,24 @@ tests/             Python unittest suite
 
 ## Rust compiler
 
-The Rust workspace builds a binary named `lp`, but that binary only lexes files
-right now. The parser is disabled, and the resolver, type checker, VM,
-formatter, and stdlib are stubs.
+The Rust workspace builds a binary named `lp`. It lexes and parses source into
+the AST, but the resolver, type checker, code generator, and VM are stubs. The
+parser does not cover the full Stage 0 subset yet.
 
 ```bash
 cargo build --release
 ./target/release/lp check examples/01_basics.lp
 ```
 
-`lp check` currently prints the number of lexed tokens. It does not type-check
-or run the file.
+`lp check` prints how many AST items it parsed. It does not type-check or run
+the file.
 
 | Part | State |
 |------|-------|
 | Python Stage 0 interpreter | Works for the examples |
 | Native C backend | Experimental, small subset |
-| Rust lexer, AST, HIR | Present |
-| Rust parser, resolver, type checker, codegen, VM | Stubs |
+| Rust lexer, parser, AST, HIR | Present |
+| Rust resolver, type checker, codegen, VM | Stubs |
 | Formatter, LSP, package manager | Stubs |
 
 ## Goals

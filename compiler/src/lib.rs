@@ -8,7 +8,7 @@ pub mod diagnostics;
 pub mod driver;
 pub mod hir;
 pub mod lexer;
-// pub mod parser;  // disabled until parser is fixed
+pub mod parser;
 pub mod resolver;
 pub mod typecheck;
 pub mod versioning;

@@ -239,6 +239,7 @@ pub enum Expr {
     Index(Box<Expr>, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Unary(UnOp, Box<Expr>),
+    Assign(Box<Expr>, Box<Expr>),
     Cast(Box<Expr>, Type),
     If(Box<Expr>, Box<BlockExpr>, Option<Box<BlockExpr>>),
     Match(Box<Expr>, Vec<MatchArm>),

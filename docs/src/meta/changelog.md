@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Rust parser enabled; `lp check` parses items and reports syntax errors.
+- Top-level scripts wrapped into a synthetic `__top_level` function.
+- Parser tests for hello world, top-level scripts, and malformed input.
+- Lexer tokens for `var`, `extern`, `static`, `&`, and `@`.
+
 ## 0.1.0-alpha.16 (2026-12-05)
 
 - Parser recovers from unsupported statements instead of hanging.
