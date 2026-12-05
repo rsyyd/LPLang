@@ -1,77 +1,129 @@
 # LPLang
 
-> Familiar syntax, modern semantics. A pragmatic programming language for every scale.
+A small language project with familiar syntax, gradual typing, and a compiler
+that is being built in public.
 
 [![CI](https://github.com/rsyyd/LPLang/workflows/CI/badge.svg)](https://github.com/rsyyd/LPLang/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Rust](https://img.shields.io/badge/rust-nightly-orange.svg)](https://www.rust-lang.org/)
-[![Version](https://img.shields.io/github/v/tag/rsyyd/LPLang?label=version)](https://github.com/rsyyd/LPLang/tags)
 
-## Status: Pre-alpha — Active Development
+## Status
 
-LPLang is in early development. Expect breaking changes, missing features, and bugs.
+LPLang is pre-alpha. The repository contains two implementations:
+
+- `compiler/*.py` is the Stage 0 interpreter. It runs the examples and is the
+  reference for the current language subset.
+- `compiler/src/` is the Rust compiler. It has a lexer, AST and HIR types, and
+  stubs for the rest. It cannot run programs yet.
+
+The commands below use the Python interpreter.
 
 ## Quickstart
 
+You need Python 3.11 or newer.
+
 ```bash
-# Build from source
 git clone https://github.com/rsyyd/LPLang.git
 cd LPLang
-cargo build --release
-./target/release/lp run examples/hello.lp
+
+python3 tools/lp run examples/hello.lp
+python3 tools/lp check examples/01_basics.lp
+python3 -m unittest discover -s tests
 ```
+
+`lp build` compiles a small subset to C. It needs gcc or clang:
+
+```bash
+python3 tools/lp build examples/07_native.lp
+./07_native
+```
+
+## What works today
+
+The Stage 0 interpreter supports:
+
+- functions, recursion, `let`, and `var`
+- integers, floats, strings, booleans, lists, and tuples
+- structs and field access
+- enums, `match`, and exhaustiveness checks
+- generic functions and structs
+- `for ... in`, ranges, and `while`
+- `Result`, `Option`, and the `?` operator
+- `async`, `await`, and `spawn` backed by threads
+- imports from the same directory and from `std/`
+
+`examples/` contains runnable programs. `examples/future/` contains design
+targets that need features which are not implemented yet.
 
 ## Example
 
 ```lp
-# hello.lp
-use std::net::http::{Server, Request, Response}
-
-async fn handler(req: Request) -> Response {
-    let name = req.query("name").unwrap_or("world");
-    Response::ok(format!("Hello, {name}!"))
+fn add(a: int, b: int) -> int {
+    return a + b
 }
 
-async fn main() -> Result<(), Error> {
-    let server = Server::bind("127.0.0.1:8080").await?;
-    server.serve(handler).await?;
-    Ok(())
-}
+println("2 + 3 =", add(2, 3))
 ```
+
+Output:
+
+```text
+2 + 3 = 5
+```
+
+## Project layout
+
+```text
+compiler/          Python Stage 0 compiler and Rust scaffold
+compiler/src/      Rust workspace: compiler, vm, stdlib, fmt
+tools/lp           Python CLI used by the examples
+examples/          runnable Stage 0 programs
+examples/future/   design targets that need unimplemented features
+docs/              mdBook documentation
+tests/             Python unittest suite
+```
+
+## Rust compiler
+
+The Rust workspace builds a binary named `lp`, but that binary only lexes files
+right now. The parser is disabled, and the resolver, type checker, VM,
+formatter, and stdlib are stubs.
 
 ```bash
-lp run hello.lp
-# Server running on http://127.0.0.1:8080
+cargo build --release
+./target/release/lp check examples/01_basics.lp
 ```
 
-## Features
+`lp check` currently prints the number of lexed tokens. It does not type-check
+or run the file.
 
-| Feature | Status |
-|---------|--------|
-| Gradual typing (Python-like + Rust-like) | 🚧 In progress |
-| ARC + cycle detector (no GC pauses) | 🚧 In progress |
-| Structured concurrency (nurseries) | 🚧 In progress |
-| Comptime metaprogramming (Zig-style) | 📋 Planned |
-| WASM / JS backends | 📋 Planned |
-| Native AOT (Cranelift) | 📋 Planned |
-| Built-in package manager (`lpm`) | 🚧 In progress |
-| LSP / VS Code support | 📋 Planned |
-| Zero-config formatter | 📋 Planned |
+| Part | State |
+|------|-------|
+| Python Stage 0 interpreter | Works for the examples |
+| Native C backend | Experimental, small subset |
+| Rust lexer, AST, HIR | Present |
+| Rust parser, resolver, type checker, codegen, VM | Stubs |
+| Formatter, LSP, package manager | Stubs |
 
-## Design Principles
+## Goals
 
-1. **Familiar > Novel** — Syntax from Python/Rust/Go
-2. **Gradual typing default** — Types when you want them
-3. **ARC + cycles, not GC/ownership** — Deterministic, no pauses
-4. **Structured concurrency** — Nurseries, not goroutines
-5. **Comptime = metaprogramming** — Zig proved this works
-6. **Batteries included, swappable** — HTTP, JSON, crypto in stdlib
-7. **Tooling is part of the language** — `lp fmt`, `lp test`, `lp lsp`, `lpm`
+The long-term design:
+
+- syntax close to Python and Rust
+- gradual typing, with static checks where types are written
+- deterministic memory management through ARC plus a cycle detector, not a
+  tracing GC
+- structured concurrency through nurseries
+- comptime metaprogramming
+- a standard library with HTTP, JSON, crypto, and other common tools
+- tooling as part of the language: formatter, test runner, LSP, package manager
+
+These are goals. Most of them are not implemented yet.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) — it's a solo project right now. Open an issue or discussion if you want to chat.
+The project is maintained by one person. Open an issue or discussion if you
+want to talk about the language or the compiler.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE).

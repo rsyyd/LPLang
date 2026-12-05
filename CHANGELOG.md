@@ -2,6 +2,34 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.16] - 2026-12-05
+
+### Fixed
+- Parser no longer hangs on unsupported statements; block bodies always make
+  progress and recover at the next statement boundary
+- `?` now applies to literals, parenthesized expressions, unary expressions,
+  `await`, `spawn`, and `match`
+- Native C backend infers `string`, `float`, and `bool` types for unannotated
+  `let` bindings instead of emitting everything as `int`
+- Native C backend prints string bindings with `%s` and reports clear errors
+  for destructuring and method calls
+
+### Changed
+- `//` is the canonical comment syntax in every example and the README
+- `fibonacci.lp` uses `int` instead of the unsupported `u64`
+- `async_demo.lp` uses `async`/`await`/`spawn` instead of `nursery!`
+- Examples that need unimplemented features moved to `examples/future/`
+- Workspace version aligned with the Stage 0 CLI at `0.1.0-alpha.16`
+
+### Added
+- Regression tests for parser recovery and for C backend literal types
+- `docs/src/intro/status.md` describing what currently works
+- Python test job in CI
+
+### Removed
+- Nightly benchmark workflow that ran a benchmark suite that does not exist
+- Version Policy job that required the excluded `lplang-versioning` package
+
 ## [0.1.0-alpha.15] - 2026-09-23
 
 ### Added

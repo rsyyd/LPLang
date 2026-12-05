@@ -1,15 +1,14 @@
-# LPLang — Fibonacci
+// LPLang: Fibonacci
 
-fn fib(n: u64) -> u64 {
+fn fib(n: int) -> int {
     match n {
-        0 => 0,
-        1 => 1,
-        _ => fib(n - 1) + fib(n - 2),
+        0 => { return 0 },
+        1 => { return 1 },
+        _ => { return fib(n - 1) + fib(n - 2) },
     }
+    return 0
 }
 
-fn main() {
-    for i in 0..20 {
-        print(fib(i))
-    }
+for i in 0..20 {
+    println(fib(i))
 }

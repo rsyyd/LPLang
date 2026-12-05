@@ -3,6 +3,7 @@
 ## Introduction
 
 - [Why LPLang?](intro/why.md)
+- [Status](intro/status.md)
 - [Quickstart](intro/quickstart.md)
 - [Installation](intro/install.md)
 

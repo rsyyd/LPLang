@@ -1,8 +1,21 @@
 # Changelog
 
-## v0.0.1 (2026-09-28)
-- Initial pre-alpha release
-- Workspace compiles
-- Lexer, AST, HIR, diagnostics
-- VM with incremental GC
-- Stdlib skeleton
+## 0.1.0-alpha.16 (2026-12-05)
+
+- Parser recovers from unsupported statements instead of hanging.
+- `?` works on literals, parenthesized and unary expressions, `await`, `spawn`,
+  and `match`.
+- Native C backend infers string, float, and bool types for unannotated `let`.
+- `//` is the canonical comment syntax in all examples.
+- Examples that need unimplemented features moved to `examples/future/`.
+- Added parser recovery and C backend regression tests.
+- Added a Python test job to CI.
+- Removed the benchmark and version-policy jobs, which could not pass.
+
+## 0.0.1 (2026-09-28)
+
+- Initial pre-alpha release.
+- Workspace compiles.
+- Lexer, AST, HIR, diagnostics.
+- VM with incremental GC.
+- Stdlib skeleton.

@@ -103,6 +103,32 @@ class Parser:
                 return
             self.advance()
 
+    def parse_block(self):
+        """Parse statements until '}', always advancing after a failed statement."""
+        body = []
+        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
+            start = self.pos
+            stmt = self.parse_statement()
+            if stmt is not None:
+                body.append(stmt)
+            if self.pos == start:
+                # parse_statement reported an error but consumed nothing.
+                # Skip to the next boundary so the loop cannot spin forever.
+                self.recover_block()
+        return body
+
+    def recover_block(self):
+        self.advance()
+        while self.current().kind != "EOF":
+            if self.current().kind == "OP" and self.current().value in (";", "}"):
+                return
+            if self.current().kind == "KEYWORD" and self.current().value in (
+                "let", "var", "fn", "return", "if", "while", "for", "match",
+                "struct", "enum", "import", "async",
+            ):
+                return
+            self.advance()
+
     def parse_statement(self):
         tok = self.current()
         if tok.kind == "KEYWORD":
@@ -212,11 +238,7 @@ class Parser:
                 ret_type = rtok.value
 
         self.expect("OP", "{", hint="open function body with '{'")
-        body = []
-        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-            stmt = self.parse_statement()
-            if stmt:
-                body.append(stmt)
+        body = self.parse_block()
         self.expect("OP", "}", hint="close function body with '}'")
 
         return AsyncFnDecl(ident.value, params, ret_type, body, kw.line, kw.column)
@@ -293,10 +315,7 @@ class Parser:
             self.expect("OP", "=>", hint="expected '=>' after match pattern")
             body = []
             if self.match("OP", "{"):
-                while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-                    stmt = self.parse_statement()
-                    if stmt:
-                        body.append(stmt)
+                body = self.parse_block()
                 self.expect("OP", "}", hint="expected '}' to close arm block")
             else:
                 stmt = self.parse_statement()
@@ -443,11 +462,7 @@ class Parser:
                 ret_type = rtok.value
 
         self.expect("OP", "{", hint="open function body with '{'")
-        body = []
-        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-            stmt = self.parse_statement()
-            if stmt:
-                body.append(stmt)
+        body = self.parse_block()
         self.expect("OP", "}", hint="close function body with '}'")
 
         return FnDecl(ident.value, params, ret_type, body, type_params, kw.line, kw.column)
@@ -465,11 +480,7 @@ class Parser:
         kw = self.advance()
         cond = self.parse_expression()
         self.expect("OP", "{", hint="expected '{' after if condition")
-        then_body = []
-        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-            stmt = self.parse_statement()
-            if stmt:
-                then_body.append(stmt)
+        then_body = self.parse_block()
         self.expect("OP", "}", hint="expected '}' to close if block")
 
         else_body = None
@@ -480,11 +491,7 @@ class Parser:
                 else_body = [else_stmt] if else_stmt else []
             else:
                 self.expect("OP", "{", hint="expected '{' after else")
-                else_body = []
-                while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-                    stmt = self.parse_statement()
-                    if stmt:
-                        else_body.append(stmt)
+                else_body = self.parse_block()
                 self.expect("OP", "}", hint="expected '}' to close else block")
 
         return IfStmt(cond, then_body, else_body, kw.line, kw.column)
@@ -493,11 +500,7 @@ class Parser:
         kw = self.advance()
         cond = self.parse_expression()
         self.expect("OP", "{", hint="expected '{' after while condition")
-        body = []
-        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-            stmt = self.parse_statement()
-            if stmt:
-                body.append(stmt)
+        body = self.parse_block()
         self.expect("OP", "}", hint="expected '}' to close while block")
         return WhileStmt(cond, body, kw.line, kw.column)
 
@@ -509,11 +512,7 @@ class Parser:
         self.expect("KEYWORD", "in", hint="expected 'in' after variable name")
         coll = self.parse_expression()
         self.expect("OP", "{", hint="expected '{' after collection")
-        body = []
-        while self.current().kind != "EOF" and not (self.current().kind == "OP" and self.current().value == "}"):
-            stmt = self.parse_statement()
-            if stmt:
-                body.append(stmt)
+        body = self.parse_block()
         self.expect("OP", "}", hint="expected '}' to close for body")
         return ForInStmt(var.value, coll, body, kw.line, kw.column)
 
@@ -544,30 +543,30 @@ class Parser:
         if (tok.kind == "OP" and tok.value in ("-", "!")) or (tok.kind == "KEYWORD" and tok.value == "not"):
             op_tok = self.advance()
             operand = self.parse_expression(min_prec=6)
-            return UnaryOp(op_tok.value, operand, op_tok.line, op_tok.column)
+            return self._parse_postfix(UnaryOp(op_tok.value, operand, op_tok.line, op_tok.column))
 
         # await expr
         if tok.kind == "KEYWORD" and tok.value == "await":
             op_tok = self.advance()
             operand = self.parse_expression(min_prec=0)
-            return AwaitExpr(operand, op_tok.line, op_tok.column)
+            return self._parse_postfix(AwaitExpr(operand, op_tok.line, op_tok.column))
 
         # spawn expr
         if tok.kind == "KEYWORD" and tok.value == "spawn":
             op_tok = self.advance()
             operand = self.parse_expression(min_prec=0)
-            return SpawnExpr(operand, op_tok.line, op_tok.column)
+            return self._parse_postfix(SpawnExpr(operand, op_tok.line, op_tok.column))
 
         # match expression
         if tok.kind == "KEYWORD" and tok.value == "match":
-            return self.parse_match_expr()
+            return self._parse_postfix(self.parse_match_expr())
 
         # Parenthesized expression or tuple literal
         if tok.kind == "OP" and tok.value == "(":
             self.advance()  # consume '('
             # Check if it's empty tuple
             if self.match("OP", ")"):
-                return TupleLit([], tok.line, tok.column)
+                return self._parse_postfix(TupleLit([], tok.line, tok.column))
             # Parse first element
             first_elem = self.parse_expression()
             if first_elem is None:
@@ -587,28 +586,28 @@ class Parser:
                         # Expect closing ')'
                         self.expect("OP", ")", hint="expected closing ')' after tuple element")
                         break
-                return TupleLit(elements, tok.line, tok.column)
+                return self._parse_postfix(TupleLit(elements, tok.line, tok.column))
             else:
                 # It's just a parenthesized expression
                 self.expect("OP", ")", hint="expected closing ')'")
-                return first_elem
+                return self._parse_postfix(first_elem)
 
         # Literals
         if tok.kind == "INT":
             self.advance()
-            return IntLit(int(tok.value), tok.line, tok.column)
+            return self._parse_postfix(IntLit(int(tok.value), tok.line, tok.column))
 
         if tok.kind == "FLOAT":
             self.advance()
-            return FloatLit(float(tok.value), tok.line, tok.column)
+            return self._parse_postfix(FloatLit(float(tok.value), tok.line, tok.column))
 
         if tok.kind == "STRING":
             self.advance()
-            return StrLit(tok.value, tok.line, tok.column)
+            return self._parse_postfix(StrLit(tok.value, tok.line, tok.column))
 
         if tok.kind == "KEYWORD" and tok.value in ("true", "false"):
             self.advance()
-            return BoolLit(tok.value == "true", tok.line, tok.column)
+            return self._parse_postfix(BoolLit(tok.value == "true", tok.line, tok.column))
 
         # List literal [1, 2, 3]
         if tok.kind == "OP" and tok.value == "[":
@@ -654,7 +653,7 @@ class Parser:
                         fields.append((fname.value, fexpr))
                         self.match("OP", ",")
                     self.expect("OP", "}", hint="close struct literal with '}'")
-                    return StructLit(ident_tok.value, fields, ident_tok.line, ident_tok.column)
+                    return self._parse_postfix(StructLit(ident_tok.value, fields, ident_tok.line, ident_tok.column))
 
             node = Ident(ident_tok.value, ident_tok.line, ident_tok.column)
             return self._parse_postfix(node)
