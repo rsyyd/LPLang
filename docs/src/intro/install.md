@@ -11,7 +11,7 @@ python3 tools/lp version
 
 The native backend also needs gcc or clang on `PATH`.
 
-Building the Rust workspace requires a nightly toolchain:
+Building the Rust workspace requires a stable toolchain:
 
 ```bash
 cargo build --release

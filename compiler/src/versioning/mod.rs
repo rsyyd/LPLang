@@ -1,4 +1,3 @@
-
 #[derive(Debug, Clone)]
 pub struct VersionInfo {
     pub version: String,
@@ -23,7 +22,8 @@ impl VersionInfo {
             tier: Tier::Alpha,
             build: 0,
             commit: std::env::var("VERGEN_GIT_SHA").unwrap_or_else(|_| "unknown".to_string()),
-            date: std::env::var("VERGEN_BUILD_TIMESTAMP").unwrap_or_else(|_| chrono::Utc::now().to_rfc3339()),
+            date: std::env::var("VERGEN_BUILD_TIMESTAMP")
+                .unwrap_or_else(|_| chrono::Utc::now().to_rfc3339()),
         }
     }
 

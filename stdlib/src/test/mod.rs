@@ -20,7 +20,10 @@ macro_rules! assert_eq {
         let left = $left;
         let right = $right;
         if left != right {
-            panic!("assertion failed: `(left == right)`\n  left: `{:?}`\n right: `{:?}`", left, right);
+            panic!(
+                "assertion failed: `(left == right)`\n  left: `{:?}`\n right: `{:?}`",
+                left, right
+            );
         }
     };
 }
@@ -31,7 +34,10 @@ macro_rules! assert_ne {
         let left = $left;
         let right = $right;
         if left == right {
-            panic!("assertion failed: `(left != right)`\n  left: `{:?}`\n right: `{:?}`", left, right);
+            panic!(
+                "assertion failed: `(left != right)`\n  left: `{:?}`\n right: `{:?}`",
+                left, right
+            );
         }
     };
 }

@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
+use lplang_compiler::hir::Target;
 use lplang_compiler::{CompileOptions, CompilerDriver};
 use lplang_fmt; // workspace member
-use lplang_compiler::hir::Target;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -99,12 +99,14 @@ fn main() -> anyhow::Result<()> {
             // TODO: actually run via VM
         }
         Commands::Build { target, release: _ } => {
-            let target = target.map(|t| match t.as_str() {
-                "wasm" => Target::Wasm,
-                "js" => Target::Js,
-                "native" => Target::Native,
-                _ => Target::Bytecode,
-            }).unwrap_or(Target::Bytecode);
+            let target = target
+                .map(|t| match t.as_str() {
+                    "wasm" => Target::Wasm,
+                    "js" => Target::Js,
+                    "native" => Target::Native,
+                    _ => Target::Bytecode,
+                })
+                .unwrap_or(Target::Bytecode);
 
             let mut driver = CompilerDriver::new(CompileOptions {
                 target,
@@ -126,16 +128,14 @@ fn main() -> anyhow::Result<()> {
         Commands::Doc => {
             println!("Doc generation not yet implemented");
         }
-        Commands::Pkg { cmd } => {
-            match cmd {
-                PkgCmd::Init { name: _ } => println!("lpm init not implemented"),
-                PkgCmd::Add { spec: _ } => println!("lpm add not implemented"),
-                PkgCmd::Remove { name: _ } => println!("lpm remove not implemented"),
-                PkgCmd::Install => println!("lpm install not implemented"),
-                PkgCmd::Update => println!("lpm update not implemented"),
-                PkgCmd::Publish => println!("lpm publish not implemented"),
-            }
-        }
+        Commands::Pkg { cmd } => match cmd {
+            PkgCmd::Init { name: _ } => println!("lpm init not implemented"),
+            PkgCmd::Add { spec: _ } => println!("lpm add not implemented"),
+            PkgCmd::Remove { name: _ } => println!("lpm remove not implemented"),
+            PkgCmd::Install => println!("lpm install not implemented"),
+            PkgCmd::Update => println!("lpm update not implemented"),
+            PkgCmd::Publish => println!("lpm publish not implemented"),
+        },
         Commands::Lsp { addr } => {
             println!("LSP server on {} not implemented", addr);
         }

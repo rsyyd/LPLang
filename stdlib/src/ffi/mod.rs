@@ -1,4 +1,6 @@
 // FFI: C bindings
+// C-compatible type names are intentional here.
+#![allow(non_camel_case_types)]
 
 pub type c_char = i8;
 pub type c_schar = i8;
@@ -36,7 +38,9 @@ pub struct CString {
 
 impl CString {
     pub fn new(s: &str) -> Result<Self, NulError> {
-        Ok(Self { vec: s.as_bytes().to_vec() })
+        Ok(Self {
+            vec: s.as_bytes().to_vec(),
+        })
     }
 
     pub fn as_ptr(&self) -> *const c_char {

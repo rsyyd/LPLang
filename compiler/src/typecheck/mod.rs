@@ -45,7 +45,9 @@ impl TypeChecker {
         if self.diagnostics.has_errors() {
             Err(self.diagnostics)
         } else {
-            Ok(HirPackage { modules: Vec::new() })
+            Ok(HirPackage {
+                modules: Vec::new(),
+            })
         }
     }
 

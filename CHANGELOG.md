@@ -15,11 +15,14 @@ All notable changes to LPLang will be documented in this file.
   for destructuring and method calls
 
 ### Changed
-- `//` is the canonical comment syntax in every example and the README
+- `//` is the canonical comment syntax in every example, the README, and both
+  lexers
 - `fibonacci.lp` uses `int` instead of the unsupported `u64`
 - `async_demo.lp` uses `async`/`await`/`spawn` instead of `nursery!`
 - Examples that need unimplemented features moved to `examples/future/`
 - Workspace version aligned with the Stage 0 CLI at `0.1.0-alpha.16`
+- Rust workspace pinned to stable; source formatted with stable rustfmt
+- CI clippy runs as a warning until the Rust scaffold is implemented
 
 ### Added
 - Regression tests for parser recovery and for C backend literal types

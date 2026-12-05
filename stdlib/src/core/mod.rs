@@ -131,11 +131,15 @@ enum OptionInner<T> {
 
 impl<T> Option<T> {
     pub const fn none() -> Self {
-        Self { inner: OptionInner::None }
+        Self {
+            inner: OptionInner::None,
+        }
     }
 
     pub const fn some(value: T) -> Self {
-        Self { inner: OptionInner::Some(value) }
+        Self {
+            inner: OptionInner::Some(value),
+        }
     }
 
     pub fn is_some(&self) -> bool {
@@ -172,11 +176,15 @@ enum ResultInner<T, E> {
 
 impl<T, E> Result<T, E> {
     pub fn ok(value: T) -> Self {
-        Self { inner: ResultInner::Ok(value) }
+        Self {
+            inner: ResultInner::Ok(value),
+        }
     }
 
     pub fn err(error: E) -> Self {
-        Self { inner: ResultInner::Err(error) }
+        Self {
+            inner: ResultInner::Err(error),
+        }
     }
 
     pub fn is_ok(&self) -> bool {

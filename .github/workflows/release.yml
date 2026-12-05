@@ -6,7 +6,7 @@ on:
       - 'v*'
 
 env:
-  RUST_TOOLCHAIN: nightly-2024-12-15
+  RUST_TOOLCHAIN: stable
   CARGO_TERM_COLOR: always
 
 jobs:

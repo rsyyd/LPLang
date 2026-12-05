@@ -70,10 +70,10 @@ impl Gc {
     fn collect(&mut self) {
         // Mark phase - collect roots first to avoid borrow issues
         let roots: Vec<*mut GcObject> = self.roots.iter().copied().collect();
-        
+
         // Use a stack for iterative marking instead of recursion
         let mut mark_stack = roots;
-        
+
         while let Some(obj) = mark_stack.pop() {
             self.mark_object(obj, &mut mark_stack);
         }
@@ -109,10 +109,12 @@ impl Gc {
 
             // Collect indices of objects that might be referenced
             let mut to_add = Vec::new();
-            
+
             for chunk in bytes.chunks_exact(std::mem::size_of::<usize>()) {
                 let ptr = usize::from_ne_bytes(chunk.try_into().unwrap()) as *const u8;
-                if ptr.is_null() { continue; }
+                if ptr.is_null() {
+                    continue;
+                }
                 for (idx, _candidate) in self.objects.iter().enumerate() {
                     let candidate = &self.objects[idx];
                     let cptr = candidate.data.get() as *const u8;
@@ -122,7 +124,7 @@ impl Gc {
                     }
                 }
             }
-            
+
             // Add to mark stack
             for idx in to_add {
                 mark_stack.push(&mut self.objects[idx] as *mut GcObject);

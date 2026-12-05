@@ -255,10 +255,17 @@ pub enum Expr {
     Nursery(Vec<Stmt>),
     UnsafeBlock(Vec<Stmt>),
     ComptimeBlock(Vec<Stmt>),
-    StructLit { path: TypePath, fields: Vec<StructFieldExpr> },
+    StructLit {
+        path: TypePath,
+        fields: Vec<StructFieldExpr>,
+    },
     ArrayLit(Vec<Expr>),
     TupleLit(Vec<Expr>),
-    Closure { params: Vec<FnParam>, body: Box<Expr>, is_async: bool },
+    Closure {
+        params: Vec<FnParam>,
+        body: Box<Expr>,
+        is_async: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -295,7 +302,12 @@ pub struct BlockExpr {
 pub enum Stmt {
     Item(Item),
     Expr(Expr),
-    Let { pattern: Pattern, ty: Option<Type>, value: Expr, mutable: bool },
+    Let {
+        pattern: Pattern,
+        ty: Option<Type>,
+        value: Expr,
+        mutable: bool,
+    },
     Empty,
 }
 
@@ -311,18 +323,43 @@ pub enum Literal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinOp {
-    Add, Sub, Mul, Div, Rem,
-    Eq, Ne, Lt, Le, Gt, Ge,
-    And, Or,
-    BitAnd, BitOr, BitXor,
-    Shl, Shr,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
     Assign,
-    AddAssign, SubAssign, MulAssign, DivAssign, RemAssign,
-    BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
+    AddAssign,
+    SubAssign,
+    MulAssign,
+    DivAssign,
+    RemAssign,
+    BitAndAssign,
+    BitOrAssign,
+    BitXorAssign,
+    ShlAssign,
+    ShrAssign,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnOp {
-    Neg, Not, BitNot,
-    Deref, Ref, RefMut,
+    Neg,
+    Not,
+    BitNot,
+    Deref,
+    Ref,
+    RefMut,
 }
