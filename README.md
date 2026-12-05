@@ -85,23 +85,26 @@ tests/             Python unittest suite
 ## Rust compiler
 
 The Rust workspace builds a binary named `lp`. It lexes and parses every
-example into the AST, but the resolver, type checker, code generator, and VM
-are stubs.
+example, and `lp run` executes them with a tree-walk interpreter that mirrors
+the Python Stage 0 runtime.
 
 ```bash
 cargo build --release
+./target/release/lp run examples/hello.lp
 ./target/release/lp check examples/01_basics.lp
 ```
 
-`lp check` prints how many AST items it parsed. It does not type-check or run
-the file.
+Limits of the Rust runtime: spawned tasks run eagerly on the calling thread
+instead of concurrently, method calls and closures are not supported yet, and
+`lp check` still parses without type-checking.
 
 | Part | State |
 |------|-------|
 | Python Stage 0 interpreter | Works for the examples |
+| Rust Stage 0 interpreter | Runs the examples |
 | Native C backend | Experimental, small subset |
 | Rust lexer, parser, AST, HIR | Present |
-| Rust resolver, type checker, codegen, VM | Stubs |
+| Rust resolver, type checker, bytecode VM | Stubs |
 | Formatter, LSP, package manager | Stubs |
 
 ## Goals

@@ -2,6 +2,27 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.18] - 2026-12-05
+
+### Added
+- Rust runtime: `lp run` executes the Stage 0 subset with a tree-walk
+  interpreter in the `vm` crate; all 17 examples run and match the Python
+  Stage 0 output
+- Imports are resolved the same way as the Python loader: same directory,
+  then the repository's `std/` directory
+- New `lplang-cli` crate owns the `lp` binary so the compiler and VM stay
+  separate
+
+### Fixed
+- String escapes in the Rust lexer now match the Python lexer (`\\n` stays a
+  literal backslash and `n`)
+- `?` propagates the whole `Err`/`None` value instead of its payload
+
+### Changed
+- Spawned tasks run eagerly on the calling thread; true concurrency is still
+  pending
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.18`
+
 ## [0.1.0-alpha.17] - 2026-12-05
 
 ### Added

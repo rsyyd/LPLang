@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-alpha.18 (2026-12-05)
+
+- Rust runtime: `lp run` executes all 17 examples and matches the Python
+  Stage 0 output.
+- Imports resolve from the same directory, then the repository `std/`.
+- New `lplang-cli` crate owns the `lp` binary.
+- Rust lexer string escapes now match the Python lexer.
+- `?` propagates the whole `Err`/`None` value.
+- Spawned tasks run eagerly on the calling thread.
+
 ## 0.1.0-alpha.17 (2026-12-05)
 
 - Rust parser enabled; `lp check` parses items and reports syntax errors.
