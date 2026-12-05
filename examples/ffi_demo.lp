@@ -1,4 +1,4 @@
-// LPLang — FFI Demo
+# LPLang — FFI Demo
 
 use std::ffi::{c_int, c_char, CStr, CString}
 

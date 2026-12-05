@@ -3,7 +3,6 @@ use std::fmt;
 
 #[derive(Logos, Debug, Clone, PartialEq)]
 #[logos(skip r"[ \t\r\n\f]+")]
-#[logos(skip(r"//[^\n]*", allow_greedy = true))]
 #[logos(skip(r"#[^\n]*", allow_greedy = true))]
 pub enum Token {
     #[token("fn")]

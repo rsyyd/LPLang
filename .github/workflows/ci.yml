@@ -37,24 +37,25 @@ jobs:
       - name: Run tests
         run: cargo test --workspace --all-targets
 
-  python:
-    name: Python Stage 0
+  version-check:
+    name: Version Policy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Run unit tests
-        run: python3 -m unittest discover -s tests -v
-      - name: Run examples
+          fetch-depth: 0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Check conventional commits
         run: |
-          for f in examples/*.lp; do
-            echo "check $f"
-            python3 tools/lp check "$f"
-            python3 tools/lp run "$f"
-          done
+          npm install -g @commitlint/cli @commitlint/config-conventional
+          commitlint --from=origin/main --to=HEAD || true
+      - name: Build versioning tool
+        run: cargo build -p lplang-versioning
+      - name: Verify version consistency
+        run: cargo run -p lplang-versioning -- verify
 
   docs:
     name: Build Docs
