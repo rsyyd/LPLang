@@ -24,13 +24,20 @@ jobs:
         run: mdbook build docs
       - name: Setup Pages
         uses: actions/configure-pages@v4
+      - name: Delete stale Pages artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Reruns keep artifacts from earlier attempts, and deploy-pages
+          # rejects a run with more than one github-pages artifact.
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+              --jq '.artifacts[] | select(.name == "github-pages") | .id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/book
-          # A rerun of this job replaces the previous artifact instead of
-          # creating a duplicate that deploy-pages rejects.
-          overwrite: true
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
