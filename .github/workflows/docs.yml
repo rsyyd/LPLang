@@ -28,6 +28,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/book
+          # A rerun of this job replaces the previous artifact instead of
+          # creating a duplicate that deploy-pages rejects.
+          overwrite: true
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
