@@ -9,9 +9,9 @@ The repository holds two codebases:
 
 - `compiler/*.py` is the Stage 0 interpreter. It parses, type-checks, and runs
   the examples in `examples/`. It is the reference for the current subset.
-- `compiler/src/` is the Rust compiler. It has a lexer, parser, AST, and HIR
-  types. The resolver, type checker, code generator, and VM are stubs, so it
-  cannot run a program yet.
+- `compiler/src/` is the Rust compiler. Its lexer and parser handle every
+  Stage 0 example. The resolver, type checker, code generator, and VM are
+  stubs, so it cannot run a program yet.
 
 The `tools/lp` command uses the Python implementation. The Rust binary named
 `lp` parses input and prints how many AST items it found.

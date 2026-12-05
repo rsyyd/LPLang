@@ -84,9 +84,9 @@ tests/             Python unittest suite
 
 ## Rust compiler
 
-The Rust workspace builds a binary named `lp`. It lexes and parses source into
-the AST, but the resolver, type checker, code generator, and VM are stubs. The
-parser does not cover the full Stage 0 subset yet.
+The Rust workspace builds a binary named `lp`. It lexes and parses every
+example into the AST, but the resolver, type checker, code generator, and VM
+are stubs.
 
 ```bash
 cargo build --release

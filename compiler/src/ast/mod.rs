@@ -53,6 +53,7 @@ pub enum Item {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FnItem {
     pub name: String,
+    pub generics: Vec<GenericParam>,
     pub sig: FnSig,
     pub body: BlockExpr,
     pub is_async: bool,
@@ -99,7 +100,7 @@ pub struct EnumItem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnumVariant {
     pub name: String,
-    pub ty: Option<Type>,
+    pub args: Vec<Type>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -253,6 +254,8 @@ pub enum Expr {
     AsyncBlock(BlockExpr),
     Await(Box<Expr>),
     Spawn(Box<Expr>),
+    Try(Box<Expr>),
+    Range(Box<Expr>, Box<Expr>),
     Nursery(Vec<Stmt>),
     UnsafeBlock(Vec<Stmt>),
     ComptimeBlock(Vec<Stmt>),

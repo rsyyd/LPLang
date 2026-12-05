@@ -25,6 +25,8 @@ pub enum Token {
     Impl,
     #[token("use")]
     Use,
+    #[token("import")]
+    Import,
     #[token("mod")]
     Mod,
     #[token("pub")]
