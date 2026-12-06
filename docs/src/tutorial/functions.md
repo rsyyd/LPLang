@@ -73,5 +73,23 @@ let p = Point { x: 3, y: 4 }
 println(p.norm2())  // 25
 ```
 
-Trait implementations (`impl Trait for Type`) parse, but trait dispatch is not
-implemented yet.
+Trait implementations also dispatch: declare the trait, implement it for a
+struct, then call the method on a value.
+
+```lp
+trait Shape {
+    fn area(self) -> int
+}
+
+impl Shape for Rectangle {
+    fn area(self) -> int {
+        return self.w * self.h
+    }
+}
+
+let r = Rectangle { w: 4, h: 6 }
+println(r.area())  // 24
+```
+
+Dispatch is by the struct's type and method name. If two traits implement the
+same method name for one type, the inherent method wins.

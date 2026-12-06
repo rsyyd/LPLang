@@ -379,7 +379,9 @@ impl Interpreter {
                 }
                 Ok(())
             }
-            Item::Use(_) | Item::Mod(_) | Item::Struct(_) | Item::Enum(_) => Ok(()),
+            Item::Use(_) | Item::Mod(_) | Item::Struct(_) | Item::Enum(_) | Item::Trait(_) => {
+                Ok(())
+            }
             other => Err(VmError::Runtime(format!(
                 "the Rust runtime does not support top-level {kind} yet",
                 kind = item_kind(other)

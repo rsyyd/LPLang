@@ -58,7 +58,8 @@ impl Point {
 }
 ```
 
-Unknown methods are reported as compile errors.
+Trait declarations and `impl Trait for Type` also dispatch instance methods
+with a `self` receiver. Unknown methods are reported as compile errors.
 
 ## Native backend
 
@@ -71,5 +72,5 @@ miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.29`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.30`. The
 version is pre-release and changes without notice.
