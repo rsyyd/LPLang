@@ -51,3 +51,27 @@ xs.contains(3)    // True
 ```
 
 Calling an unknown method is a compile error.
+
+## Inherent methods
+
+`impl Type { .. }` defines inherent methods on a struct. A method whose first
+parameter is `self` receives the struct value:
+
+```lp
+struct Point {
+    x: int,
+    y: int,
+}
+
+impl Point {
+    fn norm2(self) -> int {
+        return self.x * self.x + self.y * self.y
+    }
+}
+
+let p = Point { x: 3, y: 4 }
+println(p.norm2())  // 25
+```
+
+Trait implementations (`impl Trait for Type`) parse, but trait dispatch is not
+implemented yet.

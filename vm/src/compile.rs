@@ -77,6 +77,8 @@ pub struct Compiled {
     pub code: Vec<Op>,
     pub constants: Vec<Const>,
     pub functions: Vec<CompiledFn>,
+    /// Inherent methods: (type name, method name) → function index.
+    pub impl_methods: std::collections::HashMap<(String, String), usize>,
 }
 
 #[derive(Debug)]
@@ -157,9 +159,25 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
     let names: Vec<String> = programs
         .iter()
         .flat_map(|program| program.iter())
-        .filter_map(|node| match &node.node {
-            Item::Fn(function) => Some(function.name.clone()),
-            _ => None,
+        .flat_map(|node| match &node.node {
+            Item::Fn(function) => vec![function.name.clone()],
+            Item::Impl(impl_item) => impl_item
+                .items
+                .iter()
+                .filter_map(|kind| match kind {
+                    ast::ImplItemKind::Fn(function)
+                        if function.sig.params.first().map(|p| p.name.as_str()) == Some("self") =>
+                    {
+                        Some(format!(
+                            "{}::{}",
+                            type_path_name(&impl_item.for_ty),
+                            function.name
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         })
         .collect();
 
@@ -188,6 +206,16 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
         for node in program {
             match &node.node {
                 Item::Fn(function) => bodies.push(function),
+                Item::Impl(impl_item) => {
+                    for kind in &impl_item.items {
+                        if let ast::ImplItemKind::Fn(function) = kind {
+                            if function.sig.params.first().map(|p| p.name.as_str()) == Some("self")
+                            {
+                                bodies.push(function);
+                            }
+                        }
+                    }
+                }
                 Item::Use(_) | Item::Struct(_) | Item::Enum(_) => {}
                 other => {
                     let kind = match other {
@@ -235,7 +263,35 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
         }
     }
 
+    // Register inherent methods with their function slots.
+    let mut method_index = 0;
+    for program in programs {
+        for node in program {
+            if let Item::Impl(impl_item) = &node.node {
+                let type_name = type_path_name(&impl_item.for_ty);
+                for kind in &impl_item.items {
+                    if let ast::ImplItemKind::Fn(function) = kind {
+                        if function.sig.params.first().map(|p| p.name.as_str()) == Some("self") {
+                            compiled
+                                .impl_methods
+                                .insert((type_name.clone(), function.name.clone()), method_index);
+                            method_index += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok(compiled)
+}
+
+fn type_path_name(ty: &ast::Type) -> String {
+    match ty {
+        ast::Type::Path(path) => path.segments.join("::"),
+        ast::Type::Group(inner) => type_path_name(inner),
+        _ => String::new(),
+    }
 }
 
 impl<'a> FnCompiler<'a> {

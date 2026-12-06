@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.29 (2026-12-06)
+
+- Inherent methods on structs: `impl Type { fn method(self) .. }` with `self`
+  receiver and struct-returning methods, in both runtimes.
+- Inherent `impl Type { .. }` parsing; parameter annotations are optional.
+- Regression test for inherent methods on both runtimes.
+
 ## 0.1.0-alpha.28 (2026-12-06)
 
 - Method calls on strings and lists in both runtimes: `upper`, `lower`,

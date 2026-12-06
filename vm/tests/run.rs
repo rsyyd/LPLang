@@ -121,6 +121,29 @@ fn unknown_methods_fail_clearly() {
 }
 
 #[test]
+fn inherent_methods_on_structs() -> Result<()> {
+    let source = "struct Point {\n    x: int,\n    y: int,\n}\n\
+                  impl Point {\n\
+                      fn norm2(self) -> int {\n\
+                          return self.x * self.x + self.y * self.y\n\
+                      }\n\
+                      fn scaled(self, factor: int) -> Point {\n\
+                          return Point { x: self.x * factor, y: self.y * factor }\n\
+                      }\n\
+                  }\n\
+                  let p = Point { x: 3, y: 4 }\n\
+                  assert(p.norm2() == 25, \"inherent method\")\n\
+                  let q = p.scaled(2)\n\
+                  assert(q.x == 6 && q.y == 8, \"method returning a struct\")\n\
+                  println(p.norm2())\n\
+                  println(q.x)\n";
+    let temp = std::env::temp_dir().join("lplang-impl.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
 fn integer_overflow_is_an_error_not_a_wrap_or_panic() {
     let temp = std::env::temp_dir().join("lplang-overflow.lp");
     std::fs::write(&temp, "let x = 9223372036854775807\nprintln(x + 1)\n").unwrap();
