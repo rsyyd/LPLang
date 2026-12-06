@@ -72,5 +72,5 @@ miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.31`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.32`. The
 version is pre-release and changes without notice.

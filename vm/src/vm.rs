@@ -84,8 +84,13 @@ impl Vm {
         } else {
             EnvInner::new_child(self.globals.clone())
         };
+        let mut locals = vec![Value::Unit; function.n_slots as usize];
         for (param, value) in function.params.iter().zip(args) {
-            env_define(&env, param, value);
+            if let Some(slot) = function.slots.get(param) {
+                locals[*slot as usize] = value;
+            } else {
+                env_define(&env, param, value);
+            }
         }
 
         let mut stack: Vec<Value> = Vec::new();
@@ -102,6 +107,10 @@ impl Vm {
             ip += 1;
             match op {
                 Op::Const(index) => stack.push(self.const_value(*index)),
+                Op::LoadSlot(slot) => {
+                    let value = locals.get(*slot as usize).cloned().unwrap_or(Value::Unit);
+                    stack.push(value);
+                }
                 Op::Load(name) => {
                     let name = self.name_of(*name);
                     match env_lookup(&env, name) {
@@ -110,6 +119,12 @@ impl Vm {
                             return Err(VmError::Runtime(format!("undefined variable '{name}'")));
                         }
                     }
+                }
+                Op::StoreSlot(slot) => {
+                    let value = stack.pop().ok_or_else(|| {
+                        VmError::Runtime("stack underflow in the bytecode VM".into())
+                    })?;
+                    locals[*slot as usize] = value;
                 }
                 Op::Store(name) => {
                     let value = stack.pop().ok_or_else(|| {
@@ -229,6 +244,11 @@ impl Vm {
                     stack.push(result);
                 }
                 Op::MakeClosure(index) => {
+                    // Materialize slot values into the captured environment so
+                    // closures defined inside functions see their locals.
+                    for (name, slot) in &function.slots {
+                        env_define(&env, name, locals[*slot as usize].clone());
+                    }
                     let (params, body, is_block) = match &self.code.constants[*index as usize] {
                         Const::Closure {
                             params,
@@ -447,7 +467,11 @@ impl Vm {
                     }
                     if matched {
                         for (name, value) in bindings {
-                            env_define(&env, &name, value);
+                            if let Some(slot) = function.slots.get(&name) {
+                                locals[*slot as usize] = value;
+                            } else {
+                                env_define(&env, &name, value);
+                            }
                         }
                         stack.push(Value::Bool(true));
                     } else {
