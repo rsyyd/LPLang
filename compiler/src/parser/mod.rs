@@ -650,6 +650,39 @@ impl Parser {
         Some(Type::Path(ast::TypePath { segments, args }))
     }
 
+    fn parse_closure(&mut self) -> Option<Expr> {
+        let mut params = Vec::new();
+        if !self.check(&Token::Pipe) {
+            loop {
+                let name = self.parse_ident()?;
+                let ty = if self.match_token(&Token::Colon) {
+                    self.parse_type()?
+                } else {
+                    Type::Infer
+                };
+                params.push(ast::FnParam {
+                    name,
+                    ty,
+                    mutable: false,
+                });
+                if !self.match_token(&Token::Comma) {
+                    break;
+                }
+            }
+        }
+        self.expect(&Token::Pipe, "close closure parameters with '|'")?;
+        let body = if self.check(&Token::LBrace) {
+            Expr::Block(self.parse_block_expr()?)
+        } else {
+            self.parse_expr()?
+        };
+        Some(Expr::Closure {
+            params,
+            body: Box::new(body),
+            is_async: false,
+        })
+    }
+
     fn parse_path_or_struct_literal(&mut self) -> Option<Expr> {
         let mut segments = vec![self.previous_ident()?];
         while self.match_token(&Token::ColonColon) {
@@ -861,6 +894,20 @@ impl Parser {
 
     fn parse_primary(&mut self) -> Option<Expr> {
         let span = self.current_span();
+
+        // Closures: |x, y| expr, or |x, y| { block }. `|| expr` is the
+        // zero-parameter form (`||` cannot start an infix expression).
+        if self.match_token(&Token::OrOr) {
+            let body = self.parse_expr()?;
+            return Some(Expr::Closure {
+                params: Vec::new(),
+                body: Box::new(body),
+                is_async: false,
+            });
+        }
+        if self.match_token(&Token::Pipe) {
+            return self.parse_closure();
+        }
 
         if let Token::Integer(n) = self.current_token().clone() {
             self.advance();

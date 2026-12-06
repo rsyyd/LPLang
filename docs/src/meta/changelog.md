@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-alpha.27 (2026-12-05)
+
+- Closures: `|params| expr`, `|params| { block }`, and `|| expr` with lexical
+  capture, in both runtimes.
+- Type checker treats variables holding closures as callable.
+- Regression test for capture, higher-order calls, block bodies, and empty
+  parameter lists.
+
 ## 0.1.0-alpha.26 (2026-12-05)
 
 - Recursion depth guard in native binaries, matching the interpreters.

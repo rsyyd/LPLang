@@ -594,7 +594,20 @@ impl TypeChecker {
                 self.check_expr(operand);
                 Some(type_to_string(ty))
             }
-            Expr::Closure { .. } => None,
+            Expr::Closure { params, body, .. } => {
+                self.scopes.push(HashMap::new());
+                for param in params {
+                    self.declare(&param.name, None, false);
+                }
+                match body.as_ref() {
+                    Expr::Block(block) => self.check_block(block),
+                    other => {
+                        self.check_expr(other);
+                    }
+                }
+                self.scopes.pop();
+                None
+            }
         }
     }
 
@@ -828,9 +841,9 @@ impl TypeChecker {
         }
 
         let Some(sig) = self.functions.get(&name).cloned() else {
-            if self.lookup(&name).is_some() {
-                self.error(format!("'{name}' is a variable, not a function"));
-            } else {
+            // A variable holding a callable value (e.g. a closure) is allowed;
+            // its result type is unknown under gradual typing.
+            if self.lookup(&name).is_none() {
                 self.error(format!("call to undefined function '{name}'"));
             }
             for arg in args {

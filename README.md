@@ -54,6 +54,7 @@ The Stage 0 interpreter supports:
 - `for ... in`, ranges, and `while`
 - `Result`, `Option`, and the `?` operator
 - `async`, `await`, and `spawn` backed by threads
+- closures with lexical capture (`|x| expr`, `|| expr`)
 - imports from the same directory and from `std/`
 
 `examples/` contains runnable programs. `examples/future/` contains design
@@ -101,7 +102,7 @@ cargo build --release
 
 Limits of the Rust toolchain: `lp check` type-checks with the same rules as
 the Python checker, but the resolver is still a stub. `spawn` runs each task
-on its own thread. Method calls and closures are not supported yet.
+on its own thread. Method calls are not supported yet.
 
 | Part | State |
 |------|-------|

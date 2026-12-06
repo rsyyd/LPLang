@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.27] - 2026-12-05
+
+### Added
+- Closures: `|params| expr`, `|params| { block }`, and the zero-parameter
+  `|| expr` form, with lexical capture in both runtimes
+- The type checker treats variables holding closures as callable, so
+  higher-order functions like `apply(|x| x * 2, 21)` type-check
+- Regression test covering capture, higher-order calls, block bodies, and
+  empty parameter lists on both runtimes
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.27`
+
 ## [0.1.0-alpha.26] - 2026-12-05
 
 ### Added
