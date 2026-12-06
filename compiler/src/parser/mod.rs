@@ -253,11 +253,26 @@ impl Parser {
         Some(ast::FnSig { params, ret_ty })
     }
 
+    fn type_to_trait_ref(ty: &Type) -> Option<ast::TraitRef> {
+        match ty {
+            Type::Path(path) => Some(ast::TraitRef {
+                trait_name: path.segments.join("::"),
+                args: path.args.clone(),
+            }),
+            _ => None,
+        }
+    }
+
     fn parse_fn_param(&mut self) -> Option<ast::FnParam> {
         let mutable = self.match_token(&Token::Mut);
         let name = self.parse_ident()?;
-        self.expect(&Token::Colon, ":")?;
-        let ty = self.parse_type()?;
+        // Type annotations are optional; `self` receivers and gradual typing
+        // both leave the type inferred.
+        let ty = if self.match_token(&Token::Colon) {
+            self.parse_type()?
+        } else {
+            Type::Infer
+        };
         Some(ast::FnParam { name, ty, mutable })
     }
 
@@ -379,13 +394,14 @@ impl Parser {
 
     fn parse_impl_item(&mut self, _visibility: Visibility, _start: ast::Span) -> Option<Item> {
         let generics = self.parse_generic_params().unwrap_or_default();
-        let trait_ref = if self.check(&Token::Ident("".into())) && !self.check(&Token::For) {
-            Some(self.parse_trait_ref()?)
+        // Both forms: `impl Trait for Type { .. }` and inherent `impl Type { .. }`.
+        let first_ty = self.parse_type()?;
+        let (trait_ref, for_ty) = if self.match_token(&Token::For) {
+            let for_ty = self.parse_type()?;
+            (Self::type_to_trait_ref(&first_ty), for_ty)
         } else {
-            None
+            (None, first_ty)
         };
-        self.expect(&Token::For, "for")?;
-        let for_ty = self.parse_type()?;
         self.expect(&Token::LBrace, "{")?;
         let mut items = Vec::new();
         while !self.check(&Token::RBrace) && !self.is_at_end() {

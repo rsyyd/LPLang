@@ -288,6 +288,17 @@ impl Vm {
                     }
                     args.reverse();
                     let target = stack.pop().expect("stack underflow");
+                    if let Value::Struct(instance) = &target {
+                        let type_name = instance.lock().expect("value lock").type_name.clone();
+                        let key = (type_name, self.name_of(*name).to_string());
+                        if let Some(fn_index) = self.code.impl_methods.get(&key) {
+                            let mut call_args = vec![target.clone()];
+                            call_args.extend(args);
+                            let result = self.run_fn(*fn_index, call_args, depth + 1)?;
+                            stack.push(result);
+                            continue;
+                        }
+                    }
                     stack.push(eval::dispatch_method(&target, self.name_of(*name), args)?);
                 }
                 Op::CallBuiltin(name, argc) => {

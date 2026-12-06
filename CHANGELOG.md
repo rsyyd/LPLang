@@ -2,6 +2,20 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.29] - 2026-12-06
+
+### Added
+- Inherent methods on structs: `impl Type { fn method(self) .. }` with a
+  `self` receiver, method calls like `p.norm2()`, and methods that return new
+  struct values — in both runtimes
+- Inherent `impl Type { .. }` parsing (previously only `impl Trait for Type`)
+- Type annotations are optional on parameters, including `self` receivers
+- Regression test for inherent methods, field access, and struct-returning
+  methods on both runtimes
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.29`
+
 ## [0.1.0-alpha.28] - 2026-12-06
 
 ### Added

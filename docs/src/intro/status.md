@@ -48,7 +48,17 @@ The Rust runtime mirrors the Python Stage 0 runtime. `spawn` runs each task
 on its own thread and `await` blocks until it finishes. Closures run as
 first-class functions with lexical capture. Method calls on strings and lists
 work: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`,
-`split`, `append`/`push`. Unknown methods are reported as compile errors.
+`split`, `append`/`push`. Inherent methods on structs work too:
+
+```lp
+impl Point {
+    fn norm2(self) -> int {
+        return self.x * self.x + self.y * self.y
+    }
+}
+```
+
+Unknown methods are reported as compile errors.
 
 ## Native backend
 
@@ -61,5 +71,5 @@ miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.28`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.29`. The
 version is pre-release and changes without notice.

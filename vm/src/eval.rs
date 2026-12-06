@@ -285,11 +285,16 @@ pub(crate) fn env_assign(env: &Env, name: &str, value: Value) -> Result<(), VmEr
 
 pub struct Interpreter {
     depth: usize,
+    /// Inherent methods registered from `impl Type { fn method(self) .. }`.
+    methods: std::collections::HashMap<(String, String), Arc<LpFn>>,
 }
 
 impl Interpreter {
     pub fn new() -> Self {
-        Self { depth: 0 }
+        Self {
+            depth: 0,
+            methods: std::collections::HashMap::new(),
+        }
     }
 
     pub fn run_programs(&mut self, programs: &[Vec<AstNode<Item>>]) -> Result<(), VmError> {
@@ -351,6 +356,27 @@ impl Interpreter {
                     env: env.clone(),
                 };
                 env_define(env, &function.name, Value::Fn(Arc::new(lp_fn)));
+                Ok(())
+            }
+            Item::Impl(impl_item) => {
+                let type_name = type_path_name(&impl_item.for_ty);
+                for kind in &impl_item.items {
+                    let ast::ImplItemKind::Fn(function) = kind else {
+                        continue;
+                    };
+                    if function.sig.params.first().map(|p| p.name.as_str()) != Some("self") {
+                        continue;
+                    }
+                    let params = function.sig.params.iter().map(|p| p.name.clone()).collect();
+                    let lp_fn = LpFn {
+                        name: function.name.clone(),
+                        params,
+                        body: function.body.stmts.clone(),
+                        env: env.clone(),
+                    };
+                    self.methods
+                        .insert((type_name.clone(), function.name.clone()), Arc::new(lp_fn));
+                }
                 Ok(())
             }
             Item::Use(_) | Item::Mod(_) | Item::Struct(_) | Item::Enum(_) => Ok(()),
@@ -882,6 +908,14 @@ impl Interpreter {
                 let mut values = Vec::with_capacity(args.len());
                 for arg in args {
                     values.push(self.eval(arg, env)?);
+                }
+                if let Value::Struct(instance) = &target {
+                    let type_name = instance.lock().expect("value lock").type_name.clone();
+                    if let Some(lp_fn) = self.methods.get(&(type_name, name.clone())).cloned() {
+                        let mut call_args = vec![target.clone()];
+                        call_args.extend(values);
+                        return self.call_function(&lp_fn, call_args);
+                    }
                 }
                 dispatch_method(&target, name, values)
             }
@@ -1451,6 +1485,14 @@ fn expr_kind(expr: &Expr) -> &'static str {
         Expr::ArrayLit(_) => "list literals",
         Expr::TupleLit(_) => "tuple literals",
         Expr::Closure { .. } => "closures",
+    }
+}
+
+fn type_path_name(ty: &ast::Type) -> String {
+    match ty {
+        ast::Type::Path(path) => path.segments.join("::"),
+        ast::Type::Group(inner) => type_path_name(inner),
+        _ => String::new(),
     }
 }
 
