@@ -29,7 +29,9 @@ pub enum Const {
 pub enum Op {
     Const(u32),
     Load(u32),
+    LoadSlot(u32),
     Store(u32),
+    StoreSlot(u32),
     /// Assignment semantics: walks the scope chain like the tree-walk runtime.
     StoreAssign(u32),
     Pop,
@@ -70,6 +72,9 @@ pub struct CompiledFn {
     pub name: String,
     pub params: Vec<String>,
     pub start: u32,
+    /// Local variable slots for this function (params, lets, pattern binds).
+    pub slots: std::collections::HashMap<String, u32>,
+    pub n_slots: u32,
 }
 
 #[derive(Debug, Default)]
@@ -122,12 +127,28 @@ struct FnCompiler<'a> {
     loops: Vec<(Vec<u32>, Vec<u32>, bool)>,
     /// `Try` ops waiting for the shared failure `Ret` at the fn epilogue.
     try_fails: Vec<u32>,
+    /// Local variable slots, allocated on first declaration.
+    slots: std::collections::HashMap<String, u32>,
+    next_slot: u32,
+    /// Top-level script variables must live in the global environment,
+    /// so spawned functions can see them; slots are not used there.
+    is_top_level: bool,
 }
 
 impl<'a> FnCompiler<'a> {
     fn push_const(&mut self, constant: Const) -> u32 {
         self.code.constants.push(constant);
         (self.code.constants.len() - 1) as u32
+    }
+
+    fn slot_for(&mut self, name: &str) -> u32 {
+        if let Some(slot) = self.slots.get(name) {
+            return *slot;
+        }
+        let slot = self.next_slot;
+        self.next_slot += 1;
+        self.slots.insert(name.to_string(), slot);
+        slot
     }
 
     fn emit(&mut self, op: Op) -> u32 {
@@ -198,6 +219,8 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
             name: internal,
             params: Vec::new(),
             start: 0,
+            slots: std::collections::HashMap::new(),
+            n_slots: 0,
         });
     }
 
@@ -246,8 +269,13 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
             code: &mut compiled,
             loops: Vec::new(),
             try_fails: Vec::new(),
+            slots: std::collections::HashMap::new(),
+            next_slot: 0,
+            is_top_level: function.name.starts_with("__top_level"),
         };
-        // Parameters are already bound into the callee environment by the VM.
+        for param in &function.sig.params {
+            fc.slot_for(&param.name);
+        }
         fc.compile_block(&function.body.stmts)?;
         let unit = fc.push_const(Const::Unit);
         fc.emit(Op::Const(unit));
@@ -261,6 +289,11 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
                 }
             }
         }
+        let FnCompiler {
+            slots, next_slot, ..
+        } = fc;
+        compiled.functions[idx].slots = slots;
+        compiled.functions[idx].n_slots = next_slot;
     }
 
     // Register inherent methods with their function slots.
@@ -409,8 +442,13 @@ impl<'a> FnCompiler<'a> {
     fn compile_pattern_bind(&mut self, pattern: &Pattern) -> Result<(), CompileError> {
         match pattern {
             Pattern::Var(name) => {
-                let name_c = self.push_const(Const::Str(name.clone()));
-                self.emit(Op::Store(name_c));
+                if self.is_top_level {
+                    let name_c = self.push_const(Const::Str(name.clone()));
+                    self.emit(Op::Store(name_c));
+                } else {
+                    let slot = self.slot_for(name);
+                    self.emit(Op::StoreSlot(slot));
+                }
                 Ok(())
             }
             Pattern::Wildcard => {
@@ -418,9 +456,14 @@ impl<'a> FnCompiler<'a> {
                 Ok(())
             }
             Pattern::Binding { name, pattern } => {
-                let name_c = self.push_const(Const::Str(name.clone()));
                 self.emit(Op::Dup);
-                self.emit(Op::Store(name_c));
+                if self.is_top_level {
+                    let name_c = self.push_const(Const::Str(name.clone()));
+                    self.emit(Op::Store(name_c));
+                } else {
+                    let slot = self.slot_for(name);
+                    self.emit(Op::StoreSlot(slot));
+                }
                 self.compile_pattern_bind(pattern)
             }
             Pattern::Tuple(patterns) => {
@@ -457,6 +500,9 @@ impl<'a> FnCompiler<'a> {
                     let type_c = self.push_const(Const::Str(enum_name.to_string()));
                     let variant_c = self.push_const(Const::Str(variant.to_string()));
                     self.emit(Op::LoadEnum(type_c, variant_c));
+                } else if !self.is_top_level && self.slots.contains_key(name) {
+                    let slot = self.slots[name];
+                    self.emit(Op::LoadSlot(slot));
                 } else {
                     let name_c = self.push_const(Const::Str(name.clone()));
                     self.emit(Op::Load(name_c));
@@ -527,8 +573,15 @@ impl<'a> FnCompiler<'a> {
                 match target.as_ref() {
                     Expr::Var(name) => {
                         self.compile_expr(value)?;
-                        let name_c = self.push_const(Const::Str(name.clone()));
-                        self.emit(Op::StoreAssign(name_c));
+                        if self.is_top_level {
+                            let name_c = self.push_const(Const::Str(name.clone()));
+                            self.emit(Op::StoreAssign(name_c));
+                        } else if let Some(slot) = self.slots.get(name).copied() {
+                            self.emit(Op::StoreSlot(slot));
+                        } else {
+                            let name_c = self.push_const(Const::Str(name.clone()));
+                            self.emit(Op::StoreAssign(name_c));
+                        }
                     }
                     Expr::Index(base, index) => {
                         self.compile_expr(base)?;
@@ -680,7 +733,12 @@ impl<'a> FnCompiler<'a> {
         }
 
         // The callee may be a closure stored in a variable.
-        self.emit(Op::Load(name_c));
+        if !self.is_top_level && self.slots.contains_key(&name) {
+            let slot = self.slots[&name];
+            self.emit(Op::LoadSlot(slot));
+        } else {
+            self.emit(Op::Load(name_c));
+        }
         self.emit(Op::CallValue(argc));
         Ok(())
     }

@@ -2,6 +2,20 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.32] - 2026-12-06
+
+### Added
+- Local variable slots in the bytecode VM: function locals are stored in an
+  indexed slot vector instead of a named environment, so loads and stores no
+  longer hash on every access
+- Regression test for slot-local closure capture, and the existing spawn and
+  closure tests now also run through slot allocation
+
+### Changed
+- Top-level script variables stay in the global environment (not slots), so
+  spawned functions can see them
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.32`
+
 ## [0.1.0-alpha.31] - 2026-12-06
 
 ### Added

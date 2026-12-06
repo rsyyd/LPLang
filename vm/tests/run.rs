@@ -182,6 +182,20 @@ fn missing_modules_fail_with_a_clear_error() {
 }
 
 #[test]
+fn slot_locals_and_closure_capture() -> Result<()> {
+    let source = "fn outer(n: int) -> int {\n\
+                      let f = |x| x + n\n\
+                      return f(1)\n\
+                  }\n\
+                  assert(outer(10) == 11, \"slot-local closure must capture n\")\n\
+                  println(outer(10))\n";
+    let temp = std::env::temp_dir().join("lplang-slot-closure.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
 fn unknown_methods_fail_clearly() {
     let temp = std::env::temp_dir().join("lplang-bad-method.lp");
     std::fs::write(&temp, "let s = \"x\"\ns.nope()\n").unwrap();

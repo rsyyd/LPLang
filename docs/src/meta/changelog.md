@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.32 (2026-12-06)
+
+- Local variable slots in the bytecode VM: indexed slot vector for function
+  locals instead of named-env hashing per access.
+- Top-level script variables stay in the global environment for spawn.
+- Regression test for slot-local closure capture.
+
 ## 0.1.0-alpha.31 (2026-12-06)
 
 - Permission model with tests: imports confined to the entry directory and
