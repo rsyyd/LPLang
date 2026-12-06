@@ -45,9 +45,10 @@ kept as design targets and are not expected to pass `lp check`.
 ## Rust runtime limits
 
 The Rust runtime mirrors the Python Stage 0 runtime. `spawn` runs each task
-on its own thread and `await` blocks until it finishes. Method calls are not
-supported yet and are reported as compile errors instead of failing silently.
-Closures run as first-class functions with lexical capture.
+on its own thread and `await` blocks until it finishes. Closures run as
+first-class functions with lexical capture. Method calls on strings and lists
+work: `upper`, `lower`, `trim`, `contains`, `starts_with`, `ends_with`,
+`split`, `append`/`push`. Unknown methods are reported as compile errors.
 
 ## Native backend
 
@@ -60,5 +61,5 @@ miscompiled.
 
 ## Versioning
 
-The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.27`. The
+The Stage 0 CLI and the Cargo workspace share version `0.1.0-alpha.28`. The
 version is pre-release and changes without notice.

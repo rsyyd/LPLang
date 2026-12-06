@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.28 (2026-12-06)
+
+- Method calls on strings and lists in both runtimes: `upper`, `lower`,
+  `trim`, `contains`, `starts_with`, `ends_with`, `split`, `push`/`append`,
+  and `contains` on lists.
+- Regression tests for builtin methods and clear errors on unknown methods.
+
 ## 0.1.0-alpha.27 (2026-12-05)
 
 - Closures: `|params| expr`, `|params| { block }`, and `|| expr` with lexical

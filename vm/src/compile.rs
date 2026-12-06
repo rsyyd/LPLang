@@ -60,6 +60,7 @@ pub enum Op {
     SpawnBuiltin(u32, u8),
     MakeClosure(u32),
     CallValue(u8),
+    CallMethod(u32, u8),
     Await,
     Ret,
 }
@@ -542,6 +543,14 @@ impl<'a> FnCompiler<'a> {
             }
             Expr::Call(callee, args) => {
                 self.compile_call(callee, args, false)?;
+            }
+            Expr::MethodCall(base, name, args) => {
+                self.compile_expr(base)?;
+                for arg in args {
+                    self.compile_expr(arg)?;
+                }
+                let name_c = self.push_const(Const::Str(name.clone()));
+                self.emit(Op::CallMethod(name_c, args.len() as u8));
             }
             Expr::Spawn(operand) => {
                 if let Expr::Call(callee, args) = operand.as_ref() {

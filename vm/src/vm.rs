@@ -281,6 +281,15 @@ impl Vm {
                     };
                     stack.push(result);
                 }
+                Op::CallMethod(name, argc) => {
+                    let mut args = Vec::with_capacity(*argc as usize);
+                    for _ in 0..*argc {
+                        args.push(stack.pop().expect("stack underflow"));
+                    }
+                    args.reverse();
+                    let target = stack.pop().expect("stack underflow");
+                    stack.push(eval::dispatch_method(&target, self.name_of(*name), args)?);
+                }
                 Op::CallBuiltin(name, argc) => {
                     let mut args = Vec::with_capacity(*argc as usize);
                     for _ in 0..*argc {
