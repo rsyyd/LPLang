@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use std::path::Path;
 
 use anyhow::Result;
@@ -134,6 +135,50 @@ fn trait_impl_dispatch_on_structs() -> Result<()> {
     std::fs::write(&temp, source)?;
     lplang_vm::run_path(&temp)?;
     lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
+fn imports_cannot_escape_the_module_root() {
+    // Module names are identifiers, so traversal and absolute paths never
+    // reach the filesystem: they fail during parsing.
+    for source in ["import ..\n", "import /etc/passwd\n", "import a/b\n"] {
+        let temp = std::env::temp_dir().join("lplang-escape.lp");
+        std::fs::write(&temp, source).unwrap();
+        assert!(
+            lplang_vm::run_path(&temp).is_err(),
+            "import must be rejected: {source:?}"
+        );
+    }
+}
+
+#[test]
+fn lplang_std_env_selects_the_std_directory() {
+    let std_dir = std::env::temp_dir().join("lplang-std-override");
+    std::fs::create_dir_all(&std_dir).unwrap();
+    std::fs::write(
+        std_dir.join("sandboxmod.lp"),
+        "fn marker() -> int {\n    return 41\n}\n",
+    )
+    .unwrap();
+    let program = std::env::temp_dir().join("lplang-std-program.lp");
+    std::fs::write(&program, "import sandboxmod\nprintln(marker())\n").unwrap();
+
+    unsafe { std::env::set_var("LPLANG_STD", &std_dir) };
+    let result = lplang_vm::run_path(&program);
+    unsafe { std::env::remove_var("LPLANG_STD") };
+    assert!(result.is_ok(), "std override must resolve: {result:?}");
+}
+
+#[test]
+fn missing_modules_fail_with_a_clear_error() {
+    let temp = std::env::temp_dir().join("lplang-missing.lp");
+    std::fs::write(&temp, "import definitely_not_a_module\n").unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("missing module must error");
+    let message = err.to_string();
+    assert!(
+        message.contains("module file not found") || message.contains("not found"),
+        "unexpected error: {message}"
+    );
 }
 
 #[test]

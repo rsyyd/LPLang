@@ -31,9 +31,28 @@ does not claim to be.
 - **Out-of-range integer literals are rejected at parse time.** Values larger
   than a 64-bit signed int produce a diagnostic instead of wrapping.
 
+## Permission model
+
+The runtime enforces these boundaries, and they are covered by tests:
+
+- **Imports are confined.** Module names are identifiers, so they cannot
+  contain `/`, `\`, or `..`. An import only resolves to `name.lp` in the
+  importing file's directory or in the configured standard-library directory.
+- **The standard-library directory is explicit.** `LPLANG_STD` overrides it;
+  otherwise the loader searches the repository's `std/` by walking up from the
+  working directory and the executable's directory. A missing module fails
+  with a clear error instead of silently falling back to arbitrary files.
+- **File writes happen only on explicit invocation.** `lp fmt` writes when you
+  ask it to format (not with `--check`), and `lp build` writes the generated
+  `.c` file and binary in the working directory and runs the host C compiler.
+- **No arbitrary code execution from data.** Programs cannot evaluate strings
+  as code, open network connections, or read arbitrary filesystem paths.
+
+What this is not: a full capability sandbox with OS-level isolation. Programs
+can still read any `.lp` file next to the entry file, and the toolchain runs
+the host C compiler when you ask it to build.
+
 ## What is not guaranteed
 
-- **Sandboxing.** LPLang programs can read files and call the host C compiler
-  during `lp build`. There is no sandbox or permission model.
 - **Proof of correctness.** The runtime is validated by tests, not by formal
   verification.

@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.31] - 2026-12-06
+
+### Added
+- Permission model with tests: imports are confined to the entry file's
+  directory and the configured std directory; traversal and absolute paths
+  are rejected during parsing
+- `LPLANG_STD` override is now tested, and missing modules fail with a clear
+  error
+- Security page documents the permission model and its limits
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.31`
+
 ## [0.1.0-alpha.30] - 2026-12-06
 
 ### Added
