@@ -2,6 +2,18 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.30] - 2026-12-06
+
+### Added
+- Trait dispatch: `trait Shape { fn area(self) -> int }` plus `impl Shape for
+  Rectangle { .. }` resolves instance methods on struct values in both
+  runtimes, sharing the inherent-method registry
+- Trait declarations without a trailing semicolon in trait bodies
+- Regression test for one trait implemented for two struct types
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.30`
+
 ## [0.1.0-alpha.29] - 2026-12-06
 
 ### Added

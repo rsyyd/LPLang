@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.30 (2026-12-06)
+
+- Trait dispatch for instance methods with a `self` receiver, in both runtimes.
+- Trait declarations no longer require a trailing semicolon.
+- Regression test for one trait implemented for two struct types.
+
 ## 0.1.0-alpha.29 (2026-12-06)
 
 - Inherent methods on structs: `impl Type { fn method(self) .. }` with `self`

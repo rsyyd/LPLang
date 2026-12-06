@@ -110,6 +110,33 @@ fn builtin_methods_work_on_strings_and_lists() -> Result<()> {
 }
 
 #[test]
+fn trait_impl_dispatch_on_structs() -> Result<()> {
+    let source = "trait Shape {\n    fn area(self) -> int\n}\n\
+                  struct Rectangle { w: int, h: int }\n\
+                  impl Shape for Rectangle {\n\
+                      fn area(self) -> int {\n\
+                          return self.w * self.h\n\
+                      }\n\
+                  }\n\
+                  struct Square { side: int }\n\
+                  impl Shape for Square {\n\
+                      fn area(self) -> int {\n\
+                          return self.side * self.side\n\
+                      }\n\
+                  }\n\
+                  let r = Rectangle { w: 4, h: 6 }\n\
+                  let s = Square { side: 5 }\n\
+                  assert(r.area() == 24, \"trait impl for Rectangle\")\n\
+                  assert(s.area() == 25, \"trait impl for Square\")\n\
+                  println(r.area())\n\
+                  println(s.area())\n";
+    let temp = std::env::temp_dir().join("lplang-trait.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
 fn unknown_methods_fail_clearly() {
     let temp = std::env::temp_dir().join("lplang-bad-method.lp");
     std::fs::write(&temp, "let s = \"x\"\ns.nope()\n").unwrap();

@@ -365,7 +365,7 @@ impl Parser {
             self.advance();
             let _name = self.parse_ident()?;
             let sig = self.parse_fn_sig()?;
-            self.expect(&Token::Semi, ";")?;
+            self.match_token(&Token::Semi);
             Some(ast::TraitItemKind::Fn(ast::FnSig {
                 params: sig.params,
                 ret_ty: sig.ret_ty,

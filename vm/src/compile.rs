@@ -216,7 +216,7 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
                         }
                     }
                 }
-                Item::Use(_) | Item::Struct(_) | Item::Enum(_) => {}
+                Item::Use(_) | Item::Struct(_) | Item::Enum(_) | Item::Trait(_) => {}
                 other => {
                     let kind = match other {
                         Item::Trait(_) => "traits",
