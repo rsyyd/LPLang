@@ -2,6 +2,17 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.28] - 2026-12-06
+
+### Added
+- Method calls on strings and lists in both runtimes: `upper`, `lower`,
+  `trim`, `contains`, `starts_with`, `ends_with`, `split`, and
+  `append`/`push`/`contains` on lists
+- Regression tests for builtin methods and for clear errors on unknown methods
+
+### Changed
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.28`
+
 ## [0.1.0-alpha.27] - 2026-12-05
 
 ### Added

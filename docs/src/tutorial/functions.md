@@ -31,3 +31,23 @@ A block form is available when the body needs statements:
 ```lp
 let increment = |x| { return x + 1 }
 ```
+
+## Method calls
+
+Strings and lists have a small set of builtin methods:
+
+```lp
+let s = "  Hello LPLang  "
+s.trim().upper()   // "HELLO LPLANG"
+s.trim().lower()   // "hello lplang"
+s.contains("LP")   // True
+s.starts_with("  Hel")  // True
+s.ends_with("ang  ")    // True
+"a,b,c".split(",") // ["a", "b", "c"]
+
+var xs = [1, 2]
+xs.push(3)        // append to the list
+xs.contains(3)    // True
+```
+
+Calling an unknown method is a compile error.

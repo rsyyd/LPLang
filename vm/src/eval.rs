@@ -877,9 +877,14 @@ impl Interpreter {
                     env: env.clone(),
                 })))
             }
-            Expr::MethodCall(_, _, _) => Err(VmError::Runtime(
-                "method calls are not supported by the Rust runtime yet".into(),
-            )),
+            Expr::MethodCall(base, name, args) => {
+                let target = self.eval(base, env)?;
+                let mut values = Vec::with_capacity(args.len());
+                for arg in args {
+                    values.push(self.eval(arg, env)?);
+                }
+                dispatch_method(&target, name, values)
+            }
             Expr::Spawn(operand) => {
                 // `spawn f(args)` evaluates the callee and arguments here,
                 // then runs the call on its own thread.
@@ -1078,6 +1083,57 @@ pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
         return text.clone();
     }
     "unknown panic".to_string()
+}
+
+pub(crate) fn dispatch_method(target: &Value, name: &str, args: Vec<Value>) -> EvalResult {
+    fn expect_str(arg: Option<&Value>) -> Result<String, VmError> {
+        match arg {
+            Some(Value::Str(text)) => Ok(text.clone()),
+            _ => Err(VmError::Runtime("argument must be a string".into())),
+        }
+    }
+    match (target, name) {
+        (Value::Str(text), "upper") if args.is_empty() => Ok(Value::Str(text.to_uppercase())),
+        (Value::Str(text), "lower") if args.is_empty() => Ok(Value::Str(text.to_lowercase())),
+        (Value::Str(text), "trim") if args.is_empty() => Ok(Value::Str(text.trim().to_string())),
+        (Value::Str(text), "contains") => {
+            let needle = expect_str(args.first())?;
+            Ok(Value::Bool(text.contains(&needle)))
+        }
+        (Value::Str(text), "starts_with") => {
+            let prefix = expect_str(args.first())?;
+            Ok(Value::Bool(text.starts_with(&prefix)))
+        }
+        (Value::Str(text), "ends_with") => {
+            let suffix = expect_str(args.first())?;
+            Ok(Value::Bool(text.ends_with(&suffix)))
+        }
+        (Value::Str(text), "split") => {
+            let separator = expect_str(args.first())?;
+            let parts: Vec<Value> = text
+                .split(&separator)
+                .map(|part| Value::Str(part.to_string()))
+                .collect();
+            Ok(Value::List(Arc::new(Mutex::new(parts))))
+        }
+        (Value::List(list), "append" | "push") if args.len() == 1 => {
+            list.lock().expect("value lock").push(args[0].clone());
+            Ok(Value::Unit)
+        }
+        (Value::List(list), "contains") if args.len() == 1 => {
+            let items = list.lock().expect("value lock");
+            Ok(Value::Bool(
+                items.iter().any(|item| values_equal(item, &args[0])),
+            ))
+        }
+        (Value::Str(_) | Value::List(_), other) => Err(VmError::Runtime(format!(
+            "unknown method '{other}' or wrong argument count"
+        ))),
+        (other, _) => Err(VmError::Runtime(format!(
+            "cannot call method '{name}' on {}",
+            display(other)
+        ))),
+    }
 }
 
 pub(crate) fn dispatch_builtin(name: &str, args: Vec<Value>) -> EvalResult {

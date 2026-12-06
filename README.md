@@ -102,7 +102,8 @@ cargo build --release
 
 Limits of the Rust toolchain: `lp check` type-checks with the same rules as
 the Python checker, but the resolver is still a stub. `spawn` runs each task
-on its own thread. Method calls are not supported yet.
+on its own thread. Strings and lists have builtin methods (`upper`, `lower`,
+`trim`, `contains`, `starts_with`, `ends_with`, `split`, `push`/`append`).
 
 | Part | State |
 |------|-------|

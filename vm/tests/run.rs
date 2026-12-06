@@ -89,6 +89,38 @@ fn unary_negation_does_not_exit_the_enclosing_function() -> Result<()> {
 }
 
 #[test]
+fn builtin_methods_work_on_strings_and_lists() -> Result<()> {
+    let source = "let s = \"  Hello LPLang  \"\n\
+                  assert(s.trim().upper() == \"HELLO LPLANG\", \"upper\")\n\
+                  assert(s.trim().lower() == \"hello lplang\", \"lower\")\n\
+                  assert(s.contains(\"LP\"), \"contains\")\n\
+                  assert(s.starts_with(\"  Hel\"), \"starts_with\")\n\
+                  assert(s.ends_with(\"ang  \"), \"ends_with\")\n\
+                  let parts = \"a,b,c\".split(\",\")\n\
+                  assert(len(parts) == 3, \"split\")\n\
+                  var xs = [1, 2]\n\
+                  xs.push(3)\n\
+                  assert(xs.contains(3), \"list contains\")\n\
+                  println(parts)\n\
+                  println(xs)\n";
+    let temp = std::env::temp_dir().join("lplang-methods.lp");
+    std::fs::write(&temp, source)?;
+    lplang_vm::run_path(&temp)?;
+    lplang_vm::run_tree_path(&temp)
+}
+
+#[test]
+fn unknown_methods_fail_clearly() {
+    let temp = std::env::temp_dir().join("lplang-bad-method.lp");
+    std::fs::write(&temp, "let s = \"x\"\ns.nope()\n").unwrap();
+    let err = lplang_vm::run_path(&temp).expect_err("unknown method must error");
+    assert!(
+        err.to_string().contains("unknown method 'nope'"),
+        "unexpected: {err}"
+    );
+}
+
+#[test]
 fn integer_overflow_is_an_error_not_a_wrap_or_panic() {
     let temp = std::env::temp_dir().join("lplang-overflow.lp");
     std::fs::write(&temp, "let x = 9223372036854775807\nprintln(x + 1)\n").unwrap();
