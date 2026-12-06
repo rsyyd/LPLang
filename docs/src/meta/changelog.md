@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.31 (2026-12-06)
+
+- Permission model with tests: imports confined to the entry directory and
+  the configured std directory; traversal rejected at parse time.
+- `LPLANG_STD` override tested; missing modules fail clearly.
+- Security page documents the permission model.
+
 ## 0.1.0-alpha.30 (2026-12-06)
 
 - Trait dispatch for instance methods with a `self` receiver, in both runtimes.
