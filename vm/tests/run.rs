@@ -196,6 +196,29 @@ fn slot_locals_and_closure_capture() -> Result<()> {
 }
 
 #[test]
+fn bytecode_roundtrips_through_json() -> Result<()> {
+    for example in [
+        "examples/hello.lp",
+        "examples/01_basics.lp",
+        "examples/fibonacci.lp",
+    ] {
+        let modules = lplang_compiler::loader::load_programs(repo_file(example))?;
+        let programs: Vec<_> = modules.into_iter().map(|m| m.items).collect();
+        let compiled = lplang_vm::compile::compile_programs(&programs)
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        let json = compiled
+            .to_json()
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        let loaded = lplang_vm::compile::Compiled::from_json(&json)
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        lplang_vm::vm::Vm::new(loaded)
+            .run()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+    }
+    Ok(())
+}
+
+#[test]
 fn unknown_methods_fail_clearly() {
     let temp = std::env::temp_dir().join("lplang-bad-method.lp");
     std::fs::write(&temp, "let s = \"x\"\ns.nope()\n").unwrap();

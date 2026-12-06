@@ -6,11 +6,12 @@
 //! The bytecode layer replaces expression evaluation, control flow, and
 //! function frames with a flat instruction stream.
 
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use lplang_compiler::ast::{self, AstNode, BinOp, Expr, Item, Pattern, Stmt, UnOp};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Const {
     Int(i64),
     Float(f64),
@@ -25,7 +26,7 @@ pub enum Const {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Op {
     Const(u32),
     Load(u32),
@@ -67,7 +68,7 @@ pub enum Op {
     Ret,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CompiledFn {
     pub name: String,
     pub params: Vec<String>,
@@ -77,13 +78,13 @@ pub struct CompiledFn {
     pub n_slots: u32,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Compiled {
     pub code: Vec<Op>,
     pub constants: Vec<Const>,
     pub functions: Vec<CompiledFn>,
-    /// Inherent methods: (type name, method name) → function index.
-    pub impl_methods: std::collections::HashMap<(String, String), usize>,
+    /// Inherent methods as a flat list so it serializes to JSON cleanly.
+    pub impl_methods: Vec<(String, String, usize)>,
 }
 
 #[derive(Debug)]
@@ -305,9 +306,11 @@ pub fn compile_programs(programs: &[Vec<AstNode<Item>>]) -> Result<Compiled, Com
                 for kind in &impl_item.items {
                     if let ast::ImplItemKind::Fn(function) = kind {
                         if function.sig.params.first().map(|p| p.name.as_str()) == Some("self") {
-                            compiled
-                                .impl_methods
-                                .insert((type_name.clone(), function.name.clone()), method_index);
+                            compiled.impl_methods.push((
+                                type_name.clone(),
+                                function.name.clone(),
+                                method_index,
+                            ));
                             method_index += 1;
                         }
                     }
@@ -741,5 +744,21 @@ impl<'a> FnCompiler<'a> {
         }
         self.emit(Op::CallValue(argc));
         Ok(())
+    }
+}
+
+impl Compiled {
+    /// Serializes compiled bytecode to a pretty-printed `.lpbc` JSON document.
+    pub fn to_json(&self) -> Result<String, CompileError> {
+        serde_json::to_string_pretty(self).map_err(|err| CompileError {
+            message: err.to_string(),
+        })
+    }
+
+    /// Loads bytecode previously written by `to_json`.
+    pub fn from_json(text: &str) -> Result<Compiled, CompileError> {
+        serde_json::from_str(text).map_err(|err| CompileError {
+            message: err.to_string(),
+        })
     }
 }

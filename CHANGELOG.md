@@ -2,6 +2,19 @@
 
 All notable changes to LPLang will be documented in this file.
 
+## [0.1.0-alpha.33] - 2026-12-06
+
+### Added
+- Bytecode serialization: `lp compile <file>` writes a `.lpbc` JSON document,
+  and `lp run <file.lpbc>` loads and executes it without recompiling
+- Roundtrip test covering compilation, serialization, deserialization, and
+  execution for three examples
+
+### Changed
+- Inherent method registry is serialized as a flat list so it roundtrips
+  through JSON
+- Workspace and Stage 0 CLI aligned at `0.1.0-alpha.33`
+
 ## [0.1.0-alpha.32] - 2026-12-06
 
 ### Added
