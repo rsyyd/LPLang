@@ -30,6 +30,11 @@ enum Commands {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Compile a file to serialized bytecode
+    Compile {
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+    },
     /// Build a file to a native binary
     Build {
         #[arg(value_name = "FILE")]
@@ -97,12 +102,37 @@ fn main() -> anyhow::Result<()> {
             });
             driver.compile_file(&file)?;
         }
+        Commands::Compile { file } => {
+            let modules = lplang_compiler::loader::load_programs(&file)?;
+            let programs: Vec<_> = modules.into_iter().map(|m| m.items).collect();
+            let compiled = lplang_vm::compile::compile_programs(&programs)
+                .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+            let stem = file
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .context("output file name has no stem")?;
+            let out = format!("{stem}.lpbc");
+            std::fs::write(
+                &out,
+                compiled
+                    .to_json()
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?,
+            )?;
+            println!("Wrote bytecode: {out}");
+        }
         Commands::Run {
             file,
             tree,
             args: _,
         } => {
-            if tree {
+            if file.extension().and_then(|e| e.to_str()) == Some("lpbc") {
+                let text = std::fs::read_to_string(&file)?;
+                let compiled = lplang_vm::compile::Compiled::from_json(&text)
+                    .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+                lplang_vm::vm::Vm::new(compiled)
+                    .run()
+                    .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+            } else if tree {
                 lplang_vm::run_tree_path(&file)?;
             } else {
                 lplang_vm::run_path(&file)?;

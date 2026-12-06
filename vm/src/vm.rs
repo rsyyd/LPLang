@@ -311,7 +311,12 @@ impl Vm {
                     if let Value::Struct(instance) = &target {
                         let type_name = instance.lock().expect("value lock").type_name.clone();
                         let key = (type_name, self.name_of(*name).to_string());
-                        if let Some(fn_index) = self.code.impl_methods.get(&key) {
+                        if let Some((_, _, fn_index)) = self
+                            .code
+                            .impl_methods
+                            .iter()
+                            .find(|(ty, method, _)| *ty == key.0 && *method == key.1)
+                        {
                             let mut call_args = vec![target.clone()];
                             call_args.extend(args);
                             let result = self.run_fn(*fn_index, call_args, depth + 1)?;

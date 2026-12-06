@@ -24,4 +24,9 @@ arithmetic, `if`/`else`, `while`, functions, `println`) and compiles it with
 `cc`, `gcc`, or `clang`. Imports and unsupported constructs fail with a
 clear error.
 
-Backends other than `native` (bytecode, WASM, JS) are not implemented yet.
+`lp compile file.lp` compiles a file to a `.lpbc` JSON document, which `lp run
+file.lpbc` loads and executes without recompiling. The serialized form covers
+code, constants (including match patterns and closure bodies), functions, and
+inherent methods.
+
+Backends other than `native` and bytecode (WASM, JS) are not implemented yet.

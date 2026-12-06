@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.33 (2026-12-06)
+
+- Bytecode serialization: `lp compile` writes `.lpbc` JSON, `lp run` executes
+  it without recompiling.
+- Roundtrip test for compile → serialize → deserialize → run.
+
 ## 0.1.0-alpha.32 (2026-12-06)
 
 - Local variable slots in the bytecode VM: indexed slot vector for function
